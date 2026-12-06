@@ -28,6 +28,7 @@
  *   CONTENTFUL_ENVIRONMENT optional default master
  *   CONTENTFUL_CONTENT_TYPE optional default listing
  *   SEND_WELCOME_EMAIL    optional  "false" to skip the "you're on the list" email
+ *   MAPBOX_TOKEN          optional  same value as REACT_APP_MAPBOX_TOKEN; adds a small map of the unit
  */
 
 // Keep in sync with CONSENT_TEXT in src/components/GetNotified/GetNotified.tsx
@@ -397,7 +398,7 @@ function processOutbox() {
 
 var LISTING_QUERY =
   'query($id: String!) { listing(id: $id) { sys { id } title price bedrooms bathrooms squareFootage city rented ' +
-  'availableDate shortKeyDescription imagesCollection(limit: 1) { items { url } } } }';
+  'availableDate shortKeyDescription location { lat lon } imagesCollection(limit: 1) { items { url } } } }';
 
 var ALL_LISTINGS_QUERY = '{ listingCollection(limit: 500) { items { sys { id } title rented } } }';
 
@@ -441,12 +442,13 @@ function seedListings_() {
 
 var BRAND_COLOR_ = '#d4842f';
 var FONT_ = 'Arial,Helvetica,sans-serif';
+var MAP_CID_ = 'unitmap';
 
 /**
  * Images used in the emails, served by the website (public/email/ in the website repo).
  * Bump ASSET_VERSION_ when an image changes: email apps cache images by their address.
  */
-var ASSET_VERSION_ = '4';
+var ASSET_VERSION_ = '5';
 function asset_(name) {
   return cfg_().siteUrl + '/email/' + name + '?v=' + ASSET_VERSION_;
 }
@@ -455,8 +457,9 @@ function asset_(name) {
  * "Unit available" alert. The subject puts the deciding facts first, short enough for a phone:
  *   "🏠 2 bed · $1,525 · Buckingham · Move-in Ready"   or   "… · For March 1st"
  * The full address goes in the preview line (the grey text shown next to the subject).
+ * opts.dark: test only, sends a "what it looks like in dark mode" preview (see darkPreview_).
  */
-function sendListingEmail_(sub, listing) {
+function sendListingEmail_(sub, listing, opts) {
   var c = cfg_();
   var u = unitParts_(listing);
   var facts = [
@@ -467,15 +470,19 @@ function sendListingEmail_(sub, listing) {
   var subject = '🏠 ' + facts + ' · ' + (u.when.now ? 'Move-in Ready' : 'For ' + u.when.short);
   var preview = [u.title, listing.squareFootage ? listing.squareFootage + ' sqft' : '', 'Book a visit'].filter(Boolean).join(' · ');
   var heading = u.when.now ? 'A new unit just became available!' : 'A new unit will be available in ' + u.when.month + '!';
-  var intro = u.when.now
-    ? "It's ready to move in. Book a visit soon, good units go fast."
-    : 'Move-in date: ' + u.when.date + '. Book a visit now to secure it before anyone else.';
+  var introHtml = u.when.now
+    ? 'It\'s ready to move in. Book a visit soon, good units go fast.'
+    : 'Move-in date: <strong>' + esc_(u.when.date) + '</strong>. Book a visit now to secure it before anyone else.';
+  var intro = introHtml.replace(/<\/?strong>/g, '');
 
+  var html = layout_(headerRow_(heading, introHtml) + u.rows, subscriberFooter_(sub), preview);
+  var dark = opts && opts.dark;
   MailApp.sendEmail({
     to: sub['Email'],
-    subject: subject,
-    htmlBody: layout_(headerRow_(heading, esc_(intro)) + u.rows, subscriberFooter_(sub), preview),
+    subject: (dark ? '[Dark mode preview] ' : '') + subject,
+    htmlBody: dark ? darkPreview_(html) : html,
     body: heading + '\n' + intro + '\n\n' + u.text + footerText_(sub),
+    inlineImages: u.images,
     name: c.senderName,
     replyTo: c.replyTo,
   });
@@ -491,10 +498,10 @@ function sendShareEmail_(to, token, listing, fromName, note) {
   var u = unitParts_(listing);
   var subject = fromName + ' shared a unit with you: ' + u.title;
   var heading = fromName + ' thought you might like this place!';
-  var availability = u.when.now
-    ? 'It is available now.'
-    : 'It will be available in ' + u.when.month + ' (move-in ' + u.when.date + ').';
-  var intro = fromName + ' found this unit on STABL3 and wanted you to see it. ' + availability;
+  var introHtml = esc_(fromName) + ' found this unit on STABL3 and wanted you to see it. ' + (u.when.now
+    ? 'It is currently available.'
+    : 'It will be available for move-in on <strong>' + esc_(u.when.date) + '</strong>.');
+  var intro = introHtml.replace(/<\/?strong>/g, '').replace(/&amp;/g, '&');
 
   var noteRow = note
     ? '<tr><td align="center" style="padding:18px 24px 0">' +
@@ -505,16 +512,20 @@ function sendShareEmail_(to, token, listing, fromName, note) {
       '<span style="color:#777;font-size:13px">— ' + esc_(fromName) + '</span>' +
       '</td></tr></table></td></tr>'
     : '';
+
   // Same "Get Notified" (bell) button as on the website; ?notify=1 opens the sign-up window.
   var notifyUrl = c.siteUrl + '/listings?notify=1';
+  var notifyText = 'Not quite what you\'re looking for? Get notified as soon as new units become available.';
   var notifyRow =
     '<tr><td align="center" style="padding:0 24px 30px;font-family:' + FONT_ + '">' +
-    '<p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#333">' +
-    'Looking for a place yourself or want to get notified of new units?</p>' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+    '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
+    '<p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#333">' + esc_(notifyText) + '</p>' +
     '<a href="' + esc_(notifyUrl) + '" style="display:inline-block;padding:10px 24px;border-radius:999px;' +
     'background:' + BRAND_COLOR_ + ';border:2px solid ' + BRAND_COLOR_ + ';color:#ffffff;font-size:15px;font-weight:bold;' +
     'text-decoration:none"><img src="' + esc_(asset_('bell.png')) + '" width="18" height="18" alt="" ' +
     'style="display:inline-block;vertical-align:middle;border:0;margin:0 8px 2px 0">Get Notified</a>' +
+    '</td></tr></table>' +
     '</td></tr>';
 
   var footer =
@@ -525,7 +536,7 @@ function sendShareEmail_(to, token, listing, fromName, note) {
 
   var text = [heading, intro]
     .concat(note ? ['', '"' + note + '"', '— ' + fromName] : [])
-    .concat(['', u.text, '', 'Looking for a place yourself or want to get notified of new units? Get Notified: ' + notifyUrl,
+    .concat(['', u.text, '', notifyText + ' Get Notified: ' + notifyUrl,
       '', '--', 'You received this one-time email because ' + fromName + ' shared this unit with you on ' + c.siteUrl + '.',
       c.senderName + ' · ' + c.replyTo])
     .join('\n');
@@ -533,8 +544,9 @@ function sendShareEmail_(to, token, listing, fromName, note) {
   MailApp.sendEmail({
     to: to,
     subject: subject,
-    htmlBody: layout_(headerRow_(heading, esc_(intro)) + noteRow + u.rows + notifyRow, footer),
+    htmlBody: layout_(headerRow_(heading, introHtml) + noteRow + u.rows + notifyRow, footer),
     body: text,
+    inlineImages: u.images,
     name: fromName + ' via ' + c.senderName,
     replyTo: c.replyTo,
   });
@@ -542,21 +554,24 @@ function sendShareEmail_(to, token, listing, fromName, note) {
 
 /**
  * Title block at the top of the card: the full STABL3 logo, heading and intro (intro is HTML).
- * The logo image has its own white rounded background, so its dark lettering stays readable
- * when an email app shows the email in dark mode.
+ * The logo is transparent with a thin white outline: invisible on the white card, and it
+ * keeps the dark lettering readable when an email app shows the email in dark mode.
  */
 function headerRow_(heading, introHtml) {
   return (
-    '<tr><td align="center" style="padding:24px 24px 0;font-family:' + FONT_ + '">' +
-    '<img src="' + esc_(asset_('stabl3-logo.png')) + '" width="200" height="88" alt="Gestion STABL3 Management" ' +
-    'style="display:block;margin:0 auto 12px;border:0">' +
+    '<tr><td align="center" style="padding:22px 24px 0;font-family:' + FONT_ + '">' +
+    '<img src="' + esc_(asset_('stabl3-logo.png')) + '" width="280" height="114" alt="Gestion STABL3 Management" ' +
+    'style="display:block;margin:0 auto 10px;border:0">' +
     '<h1 style="margin:0;font-size:26px;line-height:1.25;color:#222">' + esc_(heading) + '</h1>' +
     '<p style="margin:10px 0 0;font-size:15px;line-height:1.5;color:#555">' + introHtml + '</p>' +
     '</td></tr>'
   );
 }
 
-/** The unit's photo, details, buttons and share row, plus its plain-text version. */
+/**
+ * The unit (photo, map, details, buttons, inside an orange frame) and the share row, plus
+ * the plain-text version and the inline images (the map) to attach to the email.
+ */
 function unitParts_(listing) {
   var c = cfg_();
   var url = c.siteUrl + '/listings/' + listing.sys.id;
@@ -571,23 +586,35 @@ function unitParts_(listing) {
   var price = listing.price ? formatPrice_(listing.price) + ' / month' : '';
   var when = availability_(listing.availableDate);
   var title = listing.title || 'A STABL3 unit';
+  var map = staticMap_(listing);
+  var images = {};
+  if (map) images[MAP_CID_] = map.blob;
 
   var rows =
-    // The unit (photo, details, buttons) inside an orange frame
+    // The unit inside an orange frame
     '<tr><td align="center" style="padding:22px 24px 0">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" ' +
     'style="border:2px solid ' + BRAND_COLOR_ + ';border-radius:14px">' +
-    // Photo (centered)
+    // Photo
     (imgUrl
       ? '<tr><td align="center" style="padding:12px 12px 0">' +
         '<a href="' + esc_(url) + '" style="display:block"><img src="' + esc_(imgUrl) + '" alt="' + esc_(title) +
         '" width="524" style="display:block;margin:0 auto;width:100%;max-width:524px;height:auto;border:0;border-radius:10px"></a>' +
         '</td></tr>'
       : '') +
+    // Map (tap → Google Maps)
+    (map
+      ? '<tr><td align="center" style="padding:8px 12px 0">' +
+        '<a href="' + esc_(map.link) + '" style="display:block"><img src="cid:' + MAP_CID_ + '" alt="Map of ' + esc_(title) +
+        '" width="524" style="display:block;margin:0 auto;width:100%;max-width:524px;height:auto;border:0;border-radius:10px"></a>' +
+        '</td></tr>'
+      : '') +
     // Details + main buttons
     '<tr><td align="center" style="padding:20px 16px 22px;font-family:' + FONT_ + '">' +
-    '<p style="margin:0 0 6px;color:' + BRAND_COLOR_ + ';font-weight:bold;font-size:13px;text-transform:uppercase;letter-spacing:.5px">' +
-    esc_(when.label) + '</p>' +
+    (when.now
+      ? '<p style="margin:0 0 6px;color:' + BRAND_COLOR_ + ';font-weight:bold;font-size:13px;text-transform:uppercase;letter-spacing:.5px">' +
+        'Currently Available</p>'
+      : '') +
     '<h2 style="margin:0 0 8px;font-size:22px;line-height:1.3;color:#222">' + esc_(title) + '</h2>' +
     (listing.shortKeyDescription
       ? '<p style="margin:0 0 8px;font-style:italic;color:#555">' + esc_(listing.shortKeyDescription) + '</p>'
@@ -601,24 +628,52 @@ function unitParts_(listing) {
     shareRow_(url, title, when);
 
   var text = [title]
-    .concat([listing.shortKeyDescription, facts, price, when.label].filter(Boolean))
+    .concat([when.now ? 'Currently Available' : '', listing.shortKeyDescription, facts, price].filter(Boolean))
     .concat(['', 'View listing: ' + url, 'Book a visit: ' + url + '/book', '',
       'Know someone looking for a place? Share this unit with them: ' + url])
     .join('\n');
 
-  return { url: url, title: title, when: when, rows: rows, text: text };
+  return { url: url, title: title, when: when, rows: rows, text: text, images: images };
 }
 
 /**
- * "Know someone looking?" block. Copy link first, then the apps people use most to send
- * a rental to a friend. Messenger, Instagram and Email open the unit page's share window
- * (those can't be shared straight from an email); the others work directly.
+ * Small map of the unit (Mapbox static image, same light style as the website), attached to
+ * the email as an inline image so the Mapbox key never appears in the email. Needs the
+ * MAPBOX_TOKEN script property; without it (or if Mapbox fails) the email simply has no map.
+ */
+var MAP_CACHE_ = {};
+function staticMap_(listing) {
+  var loc = listing.location;
+  var token = cfg_().mapboxToken;
+  if (!loc || loc.lat == null || loc.lon == null || !token) return null;
+  var key = loc.lat + ',' + loc.lon;
+  if (!(key in MAP_CACHE_)) {
+    var url = 'https://api.mapbox.com/styles/v1/mapbox/light-v11/static/pin-l-home+' + BRAND_COLOR_.slice(1) +
+      '(' + loc.lon + ',' + loc.lat + ')/' + loc.lon + ',' + loc.lat + ',14,0/524x200@2x?logo=false&access_token=' +
+      encodeURIComponent(token);
+    var blob = null;
+    try {
+      var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+      if (res.getResponseCode() === 200) blob = res.getBlob().setName('map.png');
+      else console.warn('Mapbox map ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+    } catch (err) {
+      console.warn('Mapbox map failed: ' + err);
+    }
+    MAP_CACHE_[key] = blob;
+  }
+  if (!MAP_CACHE_[key]) return null;
+  return { blob: MAP_CACHE_[key], link: 'https://www.google.com/maps/search/?api=1&query=' + loc.lat + ',' + loc.lon };
+}
+
+/**
+ * "Know someone looking?" block: the unit's link to copy first, then the apps people use most
+ * to send a rental to a friend. Messenger, Instagram and Email open the unit page's share
+ * window (those can't be shared straight from an email); the others work directly.
  */
 function shareRow_(url, title, when) {
   var message = 'Check out this unit for rent: ' + title + (when.now ? ' (available now)' : ' (available ' + when.month + ')');
   var enc = encodeURIComponent;
   var items = [
-    ['link', 'Copy link', url + '?share=copy'],
     ['facebook', 'Facebook', 'https://www.facebook.com/sharer/sharer.php?u=' + enc(url)],
     ['messenger', 'Messenger', url + '?share=messenger'],
     ['whatsapp', 'WhatsApp', 'https://wa.me/?text=' + enc(message + ' ' + url)],
@@ -627,11 +682,15 @@ function shareRow_(url, title, when) {
     ['email', 'Email', url + '?share=email'],
   ];
   return (
-    '<tr><td align="center" style="padding:14px 24px 28px;font-family:' + FONT_ + '">' +
+    '<tr><td align="center" style="padding:28px 24px 22px;font-family:' + FONT_ + '">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
-    '<td align="center" style="border-top:1px solid #eeeeee;padding-top:20px;font-family:' + FONT_ + '">' +
+    '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
     '<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#222">Know someone looking for a place?</p>' +
-    '<p style="margin:0 0 14px;font-size:14px;color:#555">Share this unit with a friend or family member:</p>' +
+    '<p style="margin:0 0 12px;font-size:14px;color:#555">Share this unit with a friend or family member:</p>' +
+    '<p style="margin:0 0 4px;font-size:12px;color:#777">Copy this link:</p>' +
+    '<p style="margin:0 0 14px"><a href="' + esc_(url) + '" style="display:inline-block;padding:7px 12px;background:#f6f6f6;' +
+    'border:1px solid #e5e5e5;border-radius:8px;color:#333;font-size:13px;text-decoration:none;word-break:break-all">' +
+    esc_(url.replace(/^https?:\/\//, '')) + '</a></p>' +
     '<div style="font-size:0;line-height:0">' +
     items.map(function (i) {
       return '<a href="' + esc_(i[2]) + '" title="' + esc_(i[1]) + '" style="display:inline-block;margin:0 3px 6px;text-decoration:none">' +
@@ -639,10 +698,6 @@ function shareRow_(url, title, when) {
         'style="display:block;border:0;border-radius:50%"></a>';
     }).join('') +
     '</div>' +
-    '<p style="margin:10px 0 4px;font-size:12px;color:#777">Or copy this link:</p>' +
-    '<p style="margin:0"><a href="' + esc_(url) + '" style="display:inline-block;padding:7px 12px;background:#f6f6f6;' +
-    'border:1px solid #e5e5e5;border-radius:8px;color:#333;font-size:13px;text-decoration:none;word-break:break-all">' +
-    esc_(url.replace(/^https?:\/\//, '')) + '</a></p>' +
     '</td></tr></table>' +
     '</td></tr>'
   );
@@ -692,7 +747,7 @@ function layout_(rows, footerHtml, preview) {
   return (
     // Dark mode: ask the apps that honour it (Apple Mail, Outlook) to keep the light design.
     // Gmail's apps darken emails anyway; the design copes with that (transparent pattern,
-    // logo on its own white badge, explicit text colours).
+    // outlined logo, explicit text colours).
     '<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only">' +
     // Preview line: hidden text that inboxes show next to the subject. The filler after it
     // stops the inbox from adding the start of the email after it.
@@ -714,6 +769,27 @@ function layout_(rows, footerHtml, preview) {
     '</td></tr></table>' +
     '</td></tr></table>'
   );
+}
+
+/**
+ * TEST ONLY: approximates how Gmail's phone apps show the email in dark mode (backgrounds
+ * darkened, text lightened, photos and logos untouched), so you can check it from any inbox.
+ */
+function darkPreview_(html) {
+  return html
+    .replace('content="light only"><meta name="supported-color-schemes" content="light only">', 'content="dark">')
+    .replace(/background:#f4f4f4/g, 'background:#121212')
+    .replace(/bgcolor="#ffffff"/g, 'bgcolor="#1f1f1f"')
+    .replace(/background-color:#ffffff/g, 'background-color:#1f1f1f')
+    .replace(/background:#ffffff/g, 'background:#1f1f1f')
+    .replace(/background:#f6f6f6/g, 'background:#2b2b2b')
+    .replace(/background:#fff7ef/g, 'background:#3a2c1f')
+    .replace(/#e5e5e5/g, '#444444')
+    .replace(/#eeeeee/g, '#3a3a3a')
+    .replace(/color:#222/g, 'color:#f1f1f1')
+    .replace(/color:#333/g, 'color:#e3e3e3')
+    .replace(/color:#555/g, 'color:#c4c4c4')
+    .replace(/color:#777/g, 'color:#a0a0a0');
 }
 
 function footerText_(sub) {
@@ -782,7 +858,10 @@ function sendTestEmail() {
   console.log('Sent a sample alert for "' + pick.title + '" to ' + me);
 }
 
-/** Emails you two sample alerts for the same unit: one "available now", one available in 3 months. */
+/**
+ * Emails you three sample alerts for the same unit: "available now", available in 3 months,
+ * and a dark-mode preview of the second one.
+ */
 function sendTestEmails() {
   var items = (contentfulQuery_(ALL_LISTINGS_QUERY).listingCollection || {}).items || [];
   var pick = items.filter(function (l) { return l && !l.rented; })[0] || items[0];
@@ -794,7 +873,9 @@ function sendTestEmails() {
   later = new Date(Date.UTC(later.getUTCFullYear(), later.getUTCMonth() + 3, 1));
   sendListingEmail_(sub, Object.assign({}, listing, { availableDate: null }));
   sendListingEmail_(sub, Object.assign({}, listing, { availableDate: later.toISOString() }));
-  console.log('Sent "available now" and "available ' + later.toISOString().slice(0, 7) + '" samples for "' + pick.title + '" to ' + me);
+  sendListingEmail_(sub, Object.assign({}, listing, { availableDate: later.toISOString() }), { dark: true });
+  console.log('Sent "available now", "available ' + later.toISOString().slice(0, 7) + '" and a dark-mode preview for "' +
+    pick.title + '" to ' + me + (cfg_().mapboxToken ? '' : ' (no map: add the MAPBOX_TOKEN script property)'));
 }
 
 /** Emails you (the script owner) a sample "a friend shared a unit with you" email. */
@@ -828,6 +909,7 @@ function cfg_() {
     senderName: p.SENDER_NAME || 'STABL3',
     replyTo: p.REPLY_TO || 'stabl3.rental@gmail.com',
     mailingAddress: p.MAILING_ADDRESS || '',
+    mapboxToken: p.MAPBOX_TOKEN || '',
     sendWelcome: String(p.SEND_WELCOME_EMAIL || 'true').toLowerCase() !== 'false',
   };
   return CFG_CACHE_;
@@ -924,15 +1006,20 @@ var MONTHS_ = ['January', 'February', 'March', 'April', 'May', 'June', 'July', '
 
 /**
  * Matches the website: a past/missing date means available now. Otherwise returns the
- * move-in month ("March 2027") for the subject/title and the full date for the details.
+ * move-in month ("March 2027"), the full date ("March 1st, 2027") and the short date for the
+ * subject ("March 1st", with the year only when it's ~10+ months away). Dates are UTC = the
+ * date picked in Contentful.
  */
 function availability_(dateStr) {
   var d = dateStr ? new Date(dateStr) : null;
-  if (!d || isNaN(d.getTime()) || d <= new Date()) return { now: true, month: '', date: '', short: '', label: 'Available now' };
-  var date = MONTHS_[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear(); // UTC = the date picked in Contentful
-  // Short form for the subject ("March 1st"); adds the year only when it's ~10+ months away.
+  if (!d || isNaN(d.getTime()) || d <= new Date()) return { now: true, month: '', date: '', short: '' };
   var day = d.getUTCDate();
   var suffix = day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th';
-  var short = MONTHS_[d.getUTCMonth()] + ' ' + day + suffix + (d - new Date() > 300 * 86400000 ? ', ' + d.getUTCFullYear() : '');
-  return { now: false, month: MONTHS_[d.getUTCMonth()] + ' ' + d.getUTCFullYear(), date: date, short: short, label: 'Available ' + date };
+  var dayMonth = MONTHS_[d.getUTCMonth()] + ' ' + day + suffix;
+  return {
+    now: false,
+    month: MONTHS_[d.getUTCMonth()] + ' ' + d.getUTCFullYear(),
+    date: dayMonth + ', ' + d.getUTCFullYear(),
+    short: dayMonth + (d - new Date() > 300 * 86400000 ? ', ' + d.getUTCFullYear() : ''),
+  };
 }

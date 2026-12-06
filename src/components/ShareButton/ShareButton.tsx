@@ -133,13 +133,13 @@ const ShareButton = ({
   };
 
   const targets: { id: TargetId; label: string; href?: string; onClick?: () => void }[] = [
-    { id: "copy", label: "Copy link", onClick: () => copyLink() },
-    { id: "facebook", label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}` },
-    { id: "messenger", label: "Messenger", onClick: shareMessenger },
-    { id: "whatsapp", label: "WhatsApp", href: `https://wa.me/?text=${enc(`${message} ${url}`)}` },
-    { id: "instagram", label: "Instagram", onClick: shareInstagram },
-    { id: "sms", label: "SMS", href: `sms:?&body=${enc(`${message} ${url}`)}` },
     { id: "email", label: "Email", onClick: () => setView("email") },
+    { id: "copy", label: "Copy link", onClick: () => copyLink() },
+    { id: "messenger", label: "Messenger", onClick: shareMessenger },
+    { id: "sms", label: "SMS", href: `sms:?&body=${enc(`${message} ${url}`)}` },
+    { id: "instagram", label: "Instagram", onClick: shareInstagram },
+    { id: "facebook", label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}` },
+    { id: "whatsapp", label: "WhatsApp", href: `https://wa.me/?text=${enc(`${message} ${url}`)}` },
   ];
 
   const mailtoHref = `mailto:${enc(toEmail.trim())}?subject=${enc(title)}&body=${enc(`${message}\n\n${url}`)}`;
@@ -215,8 +215,9 @@ const ShareButton = ({
           <>
             <DialogTitle sx={{ textAlign: "center", fontWeight: 700, pt: 3.5, pb: 0.5 }}>Share this unit</DialogTitle>
             <DialogContent sx={{ textAlign: "center", pb: 3 }}>
+              <Typography color="text.secondary">Know someone looking for a place?</Typography>
               <Typography color="text.secondary" sx={{ mb: 2.5 }}>
-                Know someone looking for a place? Send them <strong>{title}</strong>.
+                Send them <strong>{title}</strong>.
               </Typography>
 
               <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1.5, mb: 2 }}>
@@ -256,27 +257,10 @@ const ShareButton = ({
               </Box>
 
               {highlight && highlight !== "copy" && (
-                <Typography variant="body2" color="primary" sx={{ mb: 1.5, fontWeight: 700 }}>
+                <Typography variant="body2" color="primary" sx={{ fontWeight: 700 }}>
                   Tap {targets.find((t) => t.id === highlight)?.label} to send it.
                 </Typography>
               )}
-
-              <Box
-                onClick={() => copyLink()}
-                sx={{
-                  mx: "auto",
-                  maxWidth: 320,
-                  px: 1.5,
-                  py: 1,
-                  borderRadius: 2,
-                  bgcolor: "action.hover",
-                  fontSize: "0.85rem",
-                  wordBreak: "break-all",
-                  cursor: "pointer",
-                }}
-              >
-                {url.replace(/^https?:\/\//, "")}
-              </Box>
             </DialogContent>
           </>
         )}
