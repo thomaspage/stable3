@@ -10,6 +10,8 @@
  *      emails through the owner's Gmail, within the daily sending quota.
  *      Anything over quota is simply sent on a later run.
  *   4. Every email has an unsubscribe link → GET ?action=unsubscribe&token=…
+ *   5. Share by email (website Share → Email) → POST {action:"share", ...} → "Shares" tab
+ *      Sends the friend a one-time "<name> shared a unit with you" email.
  *
  * Setup: see README.md next to this file.
  *
@@ -44,6 +46,13 @@ var OUTBOX = {
   name: 'Outbox',
   headers: ['Queued At', 'Email', 'Listing ID', 'Listing Title', 'Result', 'Processed At'],
 };
+var SHARES = {
+  name: 'Shares',
+  headers: ['Sent At', 'From Name', 'To Email', 'Listing ID', 'Listing Title', 'Message', 'Result', 'Token'],
+};
+// Share-by-email limits (it sends from your Gmail, ~100 emails/day in total).
+var SHARE_MAX_PER_HOUR_ = 20;   // all visitors together
+var SHARE_KEEP_FOR_ALERTS_ = 10; // never use the last 10 emails of the day: those are for alerts
 
 var EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
 var TOKEN_RE = /^[0-9a-f-]{36}$/i;
@@ -58,6 +67,7 @@ function doPost(e) {
     if (action === 'contentful') return json_(handleContentfulWebhook_(e));
     var body = parseBody_(e);
     if (body && body.action === 'subscribe') return json_(handleSubscribe_(body));
+    if (body && body.action === 'share') return json_(handleShare_(body));
     return json_({ ok: false, error: 'unknown_action' });
   } catch (err) {
     console.error((err && err.stack) || err);
@@ -157,8 +167,8 @@ function unsubscribePage_(token) {
     'button{background:#d4842f;color:#fff;border:0;border-radius:999px;padding:12px 28px;font-size:16px;font-weight:bold;cursor:pointer}' +
     'button[disabled]{opacity:.6}a{color:#d4842f}</style></head><body><div class="card" id="card">' +
     (valid
-      ? '<h2>Unsubscribe from STABL3 availability alerts?</h2>' +
-        '<p>You will no longer receive emails when a unit becomes available.</p>' +
+      ? '<h2>Stop emails from STABL3?</h2>' +
+        '<p>You will no longer receive availability alerts or units shared with you by friends.</p>' +
         '<button id="btn" onclick="go()">Unsubscribe</button>'
       : '<h2>This unsubscribe link is not valid.</h2><p>Please email us at <a href="mailto:' +
         esc_(c.replyTo) + '">' + esc_(c.replyTo) + '</a> and we will remove you right away.</p>') +
@@ -169,7 +179,7 @@ function unsubscribePage_(token) {
       ? '<script>' +
         'function go(){var b=document.getElementById("btn");b.disabled=true;b.textContent="Unsubscribing…";' +
         'google.script.run.withSuccessHandler(function(ok){document.getElementById("card").innerHTML=ok?' +
-        '"<h2>You have been unsubscribed.</h2><p>You will no longer receive availability alerts from STABL3.</p>":' +
+        '"<h2>You have been unsubscribed.</h2><p>You will no longer receive emails from STABL3.</p>":' +
         '"<h2>We could not find that subscription.</h2><p>You may already be unsubscribed.</p>";})' +
         '.withFailureHandler(function(){b.disabled=false;b.textContent="Try again";})' +
         '.confirmUnsubscribe(' + JSON.stringify(token) + ');}' +
@@ -190,7 +200,18 @@ function confirmUnsubscribe(token) {
   try {
     var t = readTable_(SUBSCRIBERS);
     var row = t.rows.filter(function (r) { return String(r['Token']) === token; })[0];
-    if (!row) return false;
+    if (!row) {
+      // A "block these emails" link from a shared-unit email: remember the address as
+      // unsubscribed, so no alert or shared unit is ever sent to it.
+      var share = readTable_(SHARES).rows.filter(function (r) { return String(r['Token']) === token; })[0];
+      if (!share) return false;
+      var email = String(share['To Email']).toLowerCase();
+      row = t.rows.filter(function (r) { return String(r['Email']).toLowerCase() === email; })[0];
+      if (!row) {
+        appendRows_(t, [{ 'Email': email, 'Status': 'unsubscribed', 'Source': 'shared-email', 'Unsubscribed At': new Date(), 'Token': token }]);
+        return true;
+      }
+    }
     if (row['Status'] !== 'unsubscribed') {
       updateRow_(t, row, { 'Status': 'unsubscribed', 'Unsubscribed At': new Date() });
     }
@@ -198,6 +219,69 @@ function confirmUnsubscribe(token) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Share by email (website: Share → Email)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function handleShare_(body) {
+  if (body.website) return { ok: true }; // honeypot filled → bot; pretend success
+
+  var to = String(body.toEmail || '').trim().toLowerCase();
+  var fromName = String(body.fromName || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  var note = String(body.message || '').replace(/\r/g, '').trim().slice(0, 500);
+  var listingId = String(body.listingId || '');
+  if (to.length > 254 || !EMAIL_RE.test(to)) return { ok: false, error: 'invalid_email' };
+  if (!fromName) return { ok: false, error: 'name_required' };
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(listingId)) return { ok: false, error: 'invalid_listing' };
+
+  var cache = CacheService.getScriptCache();
+  var hourKey = 'share:h:' + Math.floor(Date.now() / 3600000);
+  var repeatKey = 'share:r:' + to + ':' + listingId;
+  if (cache.get(repeatKey)) return { ok: true }; // this unit was just sent to this person
+  var sentThisHour = Number(cache.get(hourKey) || 0);
+  if (sentThisHour >= SHARE_MAX_PER_HOUR_) return { ok: false, error: 'rate_limited' };
+  if (MailApp.getRemainingDailyQuota() <= SHARE_KEEP_FOR_ALERTS_) return { ok: false, error: 'rate_limited' };
+
+  var listing = fetchListing_(listingId);
+  if (!listing) return { ok: false, error: 'invalid_listing' };
+  if (listing.rented) return { ok: false, error: 'not_available' };
+
+  var blocked = readTable_(SUBSCRIBERS).rows.some(function (r) {
+    return String(r['Email']).toLowerCase() === to && r['Status'] === 'unsubscribed';
+  });
+  var token = Utilities.getUuid();
+  var result = 'skipped: unsubscribed';
+  if (!blocked) {
+    try {
+      sendShareEmail_(to, token, listing, fromName, note);
+      result = 'sent';
+    } catch (err) {
+      result = 'error: ' + String((err && err.message) || err).slice(0, 200);
+    }
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    appendRows_(readTable_(SHARES), [{
+      'Sent At': new Date(),
+      'From Name': safeCell_(fromName),
+      'To Email': to,
+      'Listing ID': listingId,
+      'Listing Title': safeCell_(listing.title || listingId),
+      'Message': safeCell_(note),
+      'Result': result,
+      'Token': token,
+    }]);
+  } finally {
+    lock.releaseLock();
+  }
+  cache.put(repeatKey, '1', 21600); // 6 h
+  cache.put(hourKey, String(sentThisHour + 1), 3600);
+  if (result.indexOf('error') === 0) return { ok: false, error: 'server_error' };
+  return { ok: true }; // also when blocked: never reveal who opted out
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -369,17 +453,107 @@ function seedListings_() {
 var BRAND_COLOR_ = '#d4842f';
 var FONT_ = 'Arial,Helvetica,sans-serif';
 
+/** Images used in the emails, served by the website (public/email/ in the website repo). */
+function asset_(name) {
+  return cfg_().siteUrl + '/email/' + name;
+}
+
 /**
  * "Unit available" alert. Units are often announced ahead of their move-in date, so the
- * subject and title say the month ("Available in March 2027") unless it is available now.
- * Built with tables + align="center" so it stays centered in Gmail, Outlook and phones.
+ * subject and title say "will be available in <month>" unless it is available now.
  */
 function sendListingEmail_(sub, listing) {
+  var c = cfg_();
+  var u = unitParts_(listing);
+  var subject = (u.when.now ? 'A New Unit Is Available Now: ' : 'A New Unit Will Be Available in ' + u.when.month + ': ') + u.title;
+  var heading = u.when.now ? 'A new unit just became available!' : 'A new unit will be available in ' + u.when.month + '!';
+  var intro = u.when.now
+    ? "It's ready to move in. Book a visit soon, good units go fast."
+    : 'Move-in date: ' + u.when.date + '. Book a visit now to secure it before anyone else.';
+
+  MailApp.sendEmail({
+    to: sub['Email'],
+    subject: subject,
+    htmlBody: layout_(headerRow_(heading, esc_(intro)) + u.rows, subscriberFooter_(sub)),
+    body: heading + '\n' + intro + '\n\n' + u.text + footerText_(sub),
+    name: c.senderName,
+    replyTo: c.replyTo,
+  });
+}
+
+/**
+ * "A friend shared this unit with you" email, sent when a visitor uses Share → Email on the
+ * website. Same look as the alert, with who sent it (and their note) at the top. One-time:
+ * the recipient is not subscribed to anything, and can block future shared units.
+ */
+function sendShareEmail_(to, token, listing, fromName, note) {
+  var c = cfg_();
+  var u = unitParts_(listing);
+  var subject = fromName + ' shared a unit with you: ' + u.title;
+  var heading = fromName + ' thought you might like this place!';
+  var availability = u.when.now
+    ? 'It is available now.'
+    : 'It will be available in ' + u.when.month + ' (move-in ' + u.when.date + ').';
+  var intro = fromName + ' found this unit on STABL3 and wanted you to see it. ' + availability;
+
+  var noteRow = note
+    ? '<tr><td align="center" style="padding:18px 24px 0">' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+      '<td style="background:#fff7ef;border-left:4px solid ' + BRAND_COLOR_ + ';border-radius:8px;padding:12px 16px;' +
+      'text-align:left;font-family:' + FONT_ + ';font-size:15px;line-height:1.5;color:#333">' +
+      '<span style="font-style:italic">“' + esc_(note).replace(/\n/g, '<br>') + '”</span><br>' +
+      '<span style="color:#777;font-size:13px">— ' + esc_(fromName) + '</span>' +
+      '</td></tr></table></td></tr>'
+    : '';
+  var notifyRow =
+    '<tr><td align="center" style="padding:0 24px 28px;font-family:' + FONT_ + '">' +
+    '<p style="margin:0;font-size:14px;line-height:1.5;color:#555">Looking for a place yourself? ' +
+    '<a href="' + esc_(c.siteUrl + '/listings') + '" style="color:' + BRAND_COLOR_ + ';font-weight:bold">' +
+    'Get notified when new units become available</a></p></td></tr>';
+
+  var footer =
+    'You received this one-time email because ' + esc_(fromName) + ' shared this unit with you on ' +
+    '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>. ' +
+    'We won\'t email you again unless you sign up.<br>' +
+    '<a href="' + esc_(unsubscribeUrl_(token)) + '" style="color:#777">Don\'t want units shared with you? Block these emails</a><br><br>' +
+    senderLine_();
+
+  var text = [heading, intro]
+    .concat(note ? ['', '"' + note + '"', '— ' + fromName] : [])
+    .concat(['', u.text, '', 'Looking for a place yourself? Get notified of new units: ' + c.siteUrl + '/listings',
+      '', '--', 'You received this one-time email because ' + fromName + ' shared this unit with you on ' + c.siteUrl + '.',
+      'Block these emails: ' + unsubscribeUrl_(token), c.senderName + ' · ' + c.replyTo])
+    .join('\n');
+
+  MailApp.sendEmail({
+    to: to,
+    subject: subject,
+    htmlBody: layout_(headerRow_(heading, esc_(intro)) + noteRow + u.rows + notifyRow, footer),
+    body: text,
+    name: fromName + ' via ' + c.senderName,
+    replyTo: c.replyTo,
+  });
+}
+
+/** Title block at the top of the card: small logo, heading and intro (intro is HTML). */
+function headerRow_(heading, introHtml) {
+  return (
+    '<tr><td align="center" style="padding:28px 24px 0;font-family:' + FONT_ + '">' +
+    '<img src="' + esc_(asset_('stabl3-mark.png')) + '" width="34" height="42" alt="STABL3" ' +
+    'style="display:block;margin:0 auto 6px;border:0">' +
+    '<p style="margin:0 0 10px;font-size:13px;font-weight:bold;letter-spacing:3px;color:' + BRAND_COLOR_ + '">STABL3</p>' +
+    '<h1 style="margin:0;font-size:26px;line-height:1.25;color:#222">' + esc_(heading) + '</h1>' +
+    '<p style="margin:10px 0 0;font-size:15px;line-height:1.5;color:#555">' + introHtml + '</p>' +
+    '</td></tr>'
+  );
+}
+
+/** The unit's photo, details, buttons and share row, plus its plain-text version. */
+function unitParts_(listing) {
   var c = cfg_();
   var url = c.siteUrl + '/listings/' + listing.sys.id;
   var img = listing.imagesCollection && listing.imagesCollection.items && listing.imagesCollection.items[0];
   var imgUrl = img && img.url ? (img.url.indexOf('//') === 0 ? 'https:' + img.url : img.url) + '?w=1200&fm=jpg&q=80' : '';
-
   var facts = [
     listing.bedrooms ? listing.bedrooms + ' bed' : '',
     listing.bathrooms ? listing.bathrooms + ' bath' : '',
@@ -390,19 +564,7 @@ function sendListingEmail_(sub, listing) {
   var when = availability_(listing.availableDate);
   var title = listing.title || 'A STABL3 unit';
 
-  var subject = (when.now ? 'A New Unit is Available Now: ' : 'A New Unit is Available in ' + when.month + ': ') + title;
-  var heading = when.now ? 'A new unit is available now!' : 'A new unit is available in ' + when.month + '!';
-  var intro = when.now
-    ? 'It is ready to move in. Book a visit soon, good units go fast.'
-    : 'Move-in date: ' + when.date + '. Book a visit now to secure it before anyone else.';
-
   var rows =
-    // Title
-    '<tr><td align="center" style="padding:28px 24px 0;font-family:' + FONT_ + '">' +
-    '<p style="margin:0 0 8px;font-size:13px;font-weight:bold;letter-spacing:3px;color:' + BRAND_COLOR_ + '">STABL3</p>' +
-    '<h1 style="margin:0;font-size:26px;line-height:1.25;color:#222">' + esc_(heading) + '</h1>' +
-    '<p style="margin:10px 0 0;font-size:15px;line-height:1.5;color:#555">' + esc_(intro) + '</p>' +
-    '</td></tr>' +
     // Photo (centered)
     (imgUrl
       ? '<tr><td align="center" style="padding:22px 24px 0">' +
@@ -410,7 +572,7 @@ function sendListingEmail_(sub, listing) {
         '" width="552" style="display:block;margin:0 auto;width:100%;max-width:552px;height:auto;border:0;border-radius:12px"></a>' +
         '</td></tr>'
       : '') +
-    // Unit details + main buttons
+    // Details + main buttons
     '<tr><td align="center" style="padding:22px 24px 8px;font-family:' + FONT_ + '">' +
     '<p style="margin:0 0 6px;color:' + BRAND_COLOR_ + ';font-weight:bold;font-size:13px;text-transform:uppercase;letter-spacing:.5px">' +
     esc_(when.label) + '</p>' +
@@ -422,67 +584,85 @@ function sendListingEmail_(sub, listing) {
     (price ? '<p style="margin:0 0 18px;color:#333;font-weight:bold;font-size:16px">' + esc_(price) + '</p>' : '') +
     button_(url, 'View listing') + ' &nbsp; ' + button_(url + '/book', 'Book a visit', true) +
     '</td></tr>' +
-    // Share with friends / family
     shareRow_(url, title, when);
 
-  var text = [heading, intro, '', title]
+  var text = [title]
     .concat([listing.shortKeyDescription, facts, price, when.label].filter(Boolean))
     .concat(['', 'View listing: ' + url, 'Book a visit: ' + url + '/book', '',
       'Know someone looking for a place? Share this unit with them: ' + url])
     .join('\n');
 
-  MailApp.sendEmail({
-    to: sub['Email'],
-    subject: subject,
-    htmlBody: layout_(rows, sub),
-    body: text + footerText_(sub),
-    name: c.senderName,
-    replyTo: c.replyTo,
-  });
+  return { url: url, title: title, when: when, rows: rows, text: text };
 }
 
-/** "Know someone looking?" block: one-tap share links (emails can't run a share pop-up). */
+/**
+ * "Know someone looking?" block. Copy link first, then the apps people use most to send
+ * a rental to a friend. Messenger, Instagram and Email open the unit page's share window
+ * (those can't be shared straight from an email); the others work directly.
+ */
 function shareRow_(url, title, when) {
   var message = 'Check out this unit for rent: ' + title + (when.now ? ' (available now)' : ' (available ' + when.month + ')');
   var enc = encodeURIComponent;
-  var links = [
-    ['Facebook', 'https://www.facebook.com/sharer/sharer.php?u=' + enc(url), '#1877f2', '#ffffff'],
-    ['WhatsApp', 'https://wa.me/?text=' + enc(message + ' ' + url), '#25d366', '#ffffff'],
-    ['Text message', 'sms:?&body=' + enc(message + ' ' + url), '#f1f1f1', '#222222'],
-    ['Email', 'mailto:?subject=' + enc(title) + '&body=' + enc(message + '\n\n' + url), '#f1f1f1', '#222222'],
-    ['X', 'https://twitter.com/intent/tweet?text=' + enc(message) + '&url=' + enc(url), '#000000', '#ffffff'],
+  var items = [
+    ['link', 'Copy link', url + '?share=copy'],
+    ['facebook', 'Facebook', 'https://www.facebook.com/sharer/sharer.php?u=' + enc(url)],
+    ['messenger', 'Messenger', url + '?share=messenger'],
+    ['whatsapp', 'WhatsApp', 'https://wa.me/?text=' + enc(message + ' ' + url)],
+    ['instagram', 'Instagram', url + '?share=instagram'],
+    ['sms', 'SMS', 'sms:?&body=' + enc(message + ' ' + url)],
+    ['email', 'Email', url + '?share=email'],
   ];
   return (
     '<tr><td align="center" style="padding:14px 24px 28px;font-family:' + FONT_ + '">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
     '<td align="center" style="border-top:1px solid #eeeeee;padding-top:20px;font-family:' + FONT_ + '">' +
     '<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#222">Know someone looking for a place?</p>' +
-    '<p style="margin:0 0 12px;font-size:14px;color:#555">Share this unit with a friend or family member:</p>' +
-    links.map(function (l) {
-      return '<a href="' + esc_(l[1]) + '" style="display:inline-block;margin:4px 3px;padding:8px 16px;border-radius:999px;' +
-        'background:' + l[2] + ';color:' + l[3] + ';font-size:13px;font-weight:bold;text-decoration:none">' + esc_(l[0]) + '</a>';
+    '<p style="margin:0 0 14px;font-size:14px;color:#555">Share this unit with a friend or family member:</p>' +
+    '<div style="font-size:0;line-height:0">' +
+    items.map(function (i) {
+      return '<a href="' + esc_(i[2]) + '" title="' + esc_(i[1]) + '" style="display:inline-block;margin:0 3px 6px;text-decoration:none">' +
+        '<img src="' + esc_(asset_('share-' + i[0] + '.png')) + '" width="36" height="36" alt="' + esc_(i[1]) + '" ' +
+        'style="display:block;border:0;border-radius:50%"></a>';
     }).join('') +
-    '<p style="margin:12px 0 0;font-size:13px"><a href="' + esc_(url + '?share=1') + '" style="color:' + BRAND_COLOR_ +
-    ';font-weight:bold">More ways to share (Messenger, Instagram, copy link…)</a></p>' +
+    '</div>' +
+    '<p style="margin:10px 0 4px;font-size:12px;color:#777">Or copy this link:</p>' +
+    '<p style="margin:0"><a href="' + esc_(url) + '" style="display:inline-block;padding:7px 12px;background:#f6f6f6;' +
+    'border:1px solid #e5e5e5;border-radius:8px;color:#333;font-size:13px;text-decoration:none;word-break:break-all">' +
+    esc_(url.replace(/^https?:\/\//, '')) + '</a></p>' +
+    '<p style="margin:10px 0 0;font-size:12px"><a href="' + esc_(url + '?share=1') + '" style="color:' + BRAND_COLOR_ +
+    ';font-weight:bold">More ways to share</a></p>' +
     '</td></tr></table>' +
     '</td></tr>'
   );
 }
 
+/** Footer for subscribers (alerts and welcome email). */
+function subscriberFooter_(sub) {
+  var c = cfg_();
+  return 'You are receiving this email because you signed up for availability alerts on ' +
+    '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>.<br>' +
+    '<a href="' + esc_(unsubscribeUrl_(sub['Token'])) + '" style="color:#777">Unsubscribe</a><br><br>' +
+    senderLine_();
+}
+
+function senderLine_() {
+  var c = cfg_();
+  return esc_(c.senderName) + (c.mailingAddress ? ' · ' + esc_(c.mailingAddress) : '') + ' · ' +
+    '<a href="mailto:' + esc_(c.replyTo) + '" style="color:#777">' + esc_(c.replyTo) + '</a>';
+}
+
 function sendWelcomeEmail_(sub) {
   var c = cfg_();
   var rows =
-    '<tr><td align="center" style="padding:32px 24px;font-family:' + FONT_ + '">' +
-    '<p style="margin:0 0 8px;font-size:13px;font-weight:bold;letter-spacing:3px;color:' + BRAND_COLOR_ + '">STABL3</p>' +
-    '<h1 style="margin:0 0 12px;font-size:26px;color:#222">You\'re on the list!</h1>' +
-    '<p style="margin:0 0 22px;color:#333;font-size:15px;line-height:1.5">Thanks for signing up. We\'ll email you as soon as a ' +
-    'STABL3 unit becomes available, so you can be among the first to book a visit.</p>' +
+    headerRow_("You're on the list!", 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes ' +
+      'available, so you can be among the first to book a visit.') +
+    '<tr><td align="center" style="padding:22px 24px 32px;font-family:' + FONT_ + '">' +
     button_(c.siteUrl + '/listings', 'Browse our listings') +
     '</td></tr>';
   MailApp.sendEmail({
     to: sub['Email'],
     subject: "You're on the STABL3 availability list",
-    htmlBody: layout_(rows, sub),
+    htmlBody: layout_(rows, subscriberFooter_(sub)),
     body: "You're on the list!\n\nThanks for signing up. We'll email you as soon as a STABL3 unit becomes " +
       'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings' + footerText_(sub),
     name: c.senderName,
@@ -490,23 +670,25 @@ function sendWelcomeEmail_(sub) {
   });
 }
 
-/** Wraps table rows (<tr>…</tr>) in the centered white card + footer. */
-function layout_(rows, sub) {
-  var c = cfg_();
+/**
+ * Wraps table rows (<tr>…</tr>) in the centered white card + footer. The card has the
+ * STABL3 logo repeated very faintly in the background (apps that don't show background
+ * images, like Outlook on Windows, simply show white).
+ */
+function layout_(rows, footerHtml) {
+  var pattern = asset_('pattern.png');
   return (
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f4">' +
     '<tr><td align="center" style="padding:24px 12px">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" ' +
-    'style="max-width:600px;background:#ffffff;border-radius:16px;border-top:6px solid ' + BRAND_COLOR_ + ';text-align:center">' +
+    'background="' + esc_(pattern) + '" bgcolor="#ffffff" ' +
+    'style="max-width:600px;background-color:#ffffff;background-image:url(\'' + esc_(pattern) + '\');background-repeat:repeat;' +
+    'background-size:180px 180px;border-radius:16px;border-top:6px solid ' + BRAND_COLOR_ + ';text-align:center">' +
     rows +
     '</table>' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" style="max-width:600px">' +
     '<tr><td align="center" style="padding:16px 12px 0;font-family:' + FONT_ + ';font-size:12px;line-height:1.5;color:#777">' +
-    'You are receiving this email because you signed up for availability alerts on ' +
-    '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>.<br>' +
-    '<a href="' + esc_(unsubscribeUrl_(sub['Token'])) + '" style="color:#777">Unsubscribe</a><br><br>' +
-    esc_(c.senderName) + (c.mailingAddress ? ' · ' + esc_(c.mailingAddress) : '') + ' · ' +
-    '<a href="mailto:' + esc_(c.replyTo) + '" style="color:#777">' + esc_(c.replyTo) + '</a>' +
+    footerHtml +
     '</td></tr></table>' +
     '</td></tr></table>'
   );
@@ -537,7 +719,7 @@ function unsubscribeUrl_(token) {
 
 /** Run once after pasting the code and setting the Script Properties. Safe to re-run. */
 function setup() {
-  [SUBSCRIBERS, LISTINGS, OUTBOX].forEach(getSheet_);
+  [SUBSCRIBERS, LISTINGS, OUTBOX, SHARES].forEach(getSheet_);
 
   var props = PropertiesService.getScriptProperties();
   if (!props.getProperty('WEBHOOK_KEY')) {
@@ -576,6 +758,32 @@ function sendTestEmail() {
   var me = Session.getEffectiveUser().getEmail();
   sendListingEmail_({ Email: me, Token: '00000000-0000-0000-0000-000000000000' }, fetchListing_(pick.sys.id));
   console.log('Sent a sample alert for "' + pick.title + '" to ' + me);
+}
+
+/** Emails you two sample alerts for the same unit: one "available now", one available in 3 months. */
+function sendTestEmails() {
+  var items = (contentfulQuery_(ALL_LISTINGS_QUERY).listingCollection || {}).items || [];
+  var pick = items.filter(function (l) { return l && !l.rented; })[0] || items[0];
+  if (!pick) throw new Error('No listings found in Contentful.');
+  var listing = fetchListing_(pick.sys.id);
+  var me = Session.getEffectiveUser().getEmail();
+  var sub = { Email: me, Token: '00000000-0000-0000-0000-000000000000' };
+  var later = new Date();
+  later = new Date(Date.UTC(later.getUTCFullYear(), later.getUTCMonth() + 3, 1));
+  sendListingEmail_(sub, Object.assign({}, listing, { availableDate: null }));
+  sendListingEmail_(sub, Object.assign({}, listing, { availableDate: later.toISOString() }));
+  console.log('Sent "available now" and "available ' + later.toISOString().slice(0, 7) + '" samples for "' + pick.title + '" to ' + me);
+}
+
+/** Emails you (the script owner) a sample "a friend shared a unit with you" email. */
+function sendTestShareEmail() {
+  var items = (contentfulQuery_(ALL_LISTINGS_QUERY).listingCollection || {}).items || [];
+  var pick = items.filter(function (l) { return l && !l.rented; })[0] || items[0];
+  if (!pick) throw new Error('No listings found in Contentful.');
+  var me = Session.getEffectiveUser().getEmail();
+  sendShareEmail_(me, '00000000-0000-0000-0000-000000000000', fetchListing_(pick.sys.id), 'Marie Tremblay',
+    'Saw this and thought of you, it is close to your work!');
+  console.log('Sent a sample shared-unit email for "' + pick.title + '" to ' + me);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

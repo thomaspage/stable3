@@ -125,6 +125,12 @@ const escapeHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '
   const emails = [
     { file: 'alert.html', label: 'Unit available alert', send: () => ctx.sendListingEmail_(subscriber, listing) },
     { file: 'welcome.html', label: '“You’re on the list” welcome email', send: () => ctx.sendWelcomeEmail_(subscriber) },
+    {
+      file: 'shared.html',
+      label: '“A friend shared a unit with you” email',
+      send: () => ctx.sendShareEmail_('friend@example.com', subscriber.Token, listing, 'Marie Tremblay',
+        'Saw this and thought of you, it is close to your work!'),
+    },
   ];
 
   fs.mkdirSync(OUT_DIR, { recursive: true });

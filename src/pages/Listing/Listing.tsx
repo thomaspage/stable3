@@ -50,6 +50,7 @@ import Map from "components/Map";
 import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "components/GetNotified";
 import ShareButton from "components/ShareButton";
+import type { ShareIntent } from "components/ShareButton/ShareButton";
 import { useGeocodedLocation, useReverseGeocodedAddress } from "../../geocode";
 
 // Short display labels for each Contentful amenity value.
@@ -403,9 +404,16 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
   const { id } = useParams();
   const navigate = useNavigate();
-  // "?share=1" comes from the alert email's "More ways to share" link: open the share window.
+  // "?share=…" comes from the share links in our emails: open the share window right away
+  // (on Copy link, Messenger, Instagram or Email; "1" just opens it).
   const [searchParams] = useSearchParams();
-  const shareOnLoad = searchParams.get("share") === "1";
+  const shareParam = searchParams.get("share");
+  const shareOnLoad: ShareIntent | null =
+    shareParam === "copy" || shareParam === "messenger" || shareParam === "instagram" || shareParam === "email"
+      ? shareParam
+      : shareParam
+      ? "open"
+      : null;
 
   const [startIndex, setStartIndex] = useState<number | null>(null);
   const [videoOpen, setVideoOpen] = useState(false);
@@ -797,6 +805,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             <ShareButton
               iconOnly
               url={shareUrl}
+              listingId={id}
               title={data.listing.title}
               text={shareText}
               sx={{ position: "absolute", top: 6, right: 6 }}
@@ -981,6 +990,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           size="large"
           label="SHARE"
           url={shareUrl}
+          listingId={id}
           title={data.listing.title}
           text={shareText}
           openOnLoad={shareOnLoad}

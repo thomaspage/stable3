@@ -114,6 +114,15 @@ set, the Get Notified form opens a pre-filled email to STABL3 instead.
 - **Limits:** a regular Gmail account can send to about 100 people a day.
   Anything over that stays in the Outbox and goes out automatically the next
   day.
+- **Shared by email:** on a unit page, Share → Email lets a visitor send a
+  friend a "<name> shared a unit with you" email (same design as the alert,
+  with their note). Each one is logged in the **Shares** tab. Limits: 20 per
+  hour for everyone together, the same unit to the same person once per 6
+  hours, and the last 10 emails of the day are kept for alerts. The friend can
+  block these emails; they are then listed as `unsubscribed` in Subscribers.
+  Run `sendTestShareEmail` to get a sample.
+- **Email images** (logo pattern, share icons) are served by the website from
+  `public/email/`, so they only show once the website is deployed.
 
 ## Updating the script later
 
