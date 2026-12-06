@@ -118,9 +118,9 @@ set, the Get Notified form opens a pre-filled email to STABL3 instead.
   friend a "<name> shared a unit with you" email (same design as the alert,
   with their note). Each one is logged in the **Shares** tab. Limits: 20 per
   hour for everyone together, the same unit to the same person once per 6
-  hours, and the last 10 emails of the day are kept for alerts. The friend can
-  block these emails; they are then listed as `unsubscribed` in Subscribers.
-  Run `sendTestShareEmail` to get a sample.
+  hours, and the last 10 emails of the day are kept for alerts. Anyone listed
+  as `unsubscribed` in Subscribers never gets these. Run `sendTestShareEmail`
+  to get a sample.
 - **Email images** (logo pattern, share icons) are served by the website from
   `public/email/`, so they only show once the website is deployed.
 

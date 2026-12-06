@@ -1,8 +1,9 @@
 import * as amplitude from "@amplitude/analytics-browser";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Outlet, useLocation, useOutletContext } from "react-router-dom";
+import { Outlet, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 import Content from "../Content";
+import GetNotifiedButton from "../GetNotified";
 import { LayoutContainer } from "./Layout.styles";
 import { useTheme } from "@mui/material";
 
@@ -16,6 +17,9 @@ const Layout = () => {
     i18n: { language },
   } = useTranslation();
   const theme = useTheme();
+  // "?notify=1" (e.g. the Get Notified button in a shared-unit email) opens the sign-up window.
+  const [searchParams] = useSearchParams();
+  const notifyFromLink = searchParams.get("notify") === "1";
 
   // Track page views with Amplitude analytics
   useEffect(() => {
@@ -27,6 +31,7 @@ const Layout = () => {
       <Content>
         <Outlet />
       </Content>
+      {notifyFromLink && <GetNotifiedButton source="email-link" openOnLoad hideButton />}
     </LayoutContainer>
   );
 };

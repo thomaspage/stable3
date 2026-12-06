@@ -14,7 +14,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { ArrowBack, CheckCircleOutline, Close, IosShare, Send, Share } from "@mui/icons-material";
+import { ArrowBack, CheckCircleOutline, Close, Send, Share } from "@mui/icons-material";
 import { EXTERNAL_URLS } from "../../constants";
 
 /** What the share window starts on: from the email's links (?share=email, ?share=messenger…). */
@@ -47,8 +47,7 @@ const NAME_KEY = "stabl3:shareName";
 /**
  * "Share" button for a unit. Opens a window with, in order: Copy link, Facebook,
  * Messenger, WhatsApp, Instagram, SMS and Email (STABL3 emails the friend a nice
- * "<name> shared a unit with you" email). On phones, "More apps" opens the phone's own
- * share sheet (Snapchat, Telegram, Signal…). Icons are the same as in the emails.
+ * "<name> shared a unit with you" email). Icons are the same as in the emails.
  */
 const ShareButton = ({
   url,
@@ -278,12 +277,6 @@ const ShareButton = ({
               >
                 {url.replace(/^https?:\/\//, "")}
               </Box>
-
-              {canNativeShare && (
-                <Button startIcon={<IosShare />} onClick={nativeShare} sx={{ mt: 1.5, borderRadius: 999 }}>
-                  More apps
-                </Button>
-              )}
             </DialogContent>
           </>
         )}

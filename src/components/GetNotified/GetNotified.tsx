@@ -30,6 +30,10 @@ type GetNotifiedButtonProps = Omit<ButtonProps, "onClick" | "href"> & {
   /** Where the sign-up came from (stored with the subscriber), e.g. "no-units-card". */
   source: string;
   label?: string;
+  /** Open the sign-up window right away (used by GetNotifiedFromLink for "?notify=1" links). */
+  openOnLoad?: boolean;
+  /** Render only the window, without the button. */
+  hideButton?: boolean;
 };
 
 /**
@@ -37,9 +41,15 @@ type GetNotifiedButtonProps = Omit<ButtonProps, "onClick" | "href"> & {
  * told when a unit becomes available. Submissions go to the Google Apps
  * Script backend (EXTERNAL_URLS.NOTIFY_API).
  */
-const GetNotifiedButton = ({ source, label = "Get Notified", ...buttonProps }: GetNotifiedButtonProps) => {
+const GetNotifiedButton = ({
+  source,
+  label = "Get Notified",
+  openOnLoad = false,
+  hideButton = false,
+  ...buttonProps
+}: GetNotifiedButtonProps) => {
   const { i18n } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(openOnLoad);
   const [email, setEmail] = useState("");
   const [emailTouched, setEmailTouched] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -108,9 +118,11 @@ const GetNotifiedButton = ({ source, label = "Get Notified", ...buttonProps }: G
 
   return (
     <>
-      <Button startIcon={<NotificationsActive />} {...buttonProps} onClick={handleOpen}>
-        {label}
-      </Button>
+      {!hideButton && (
+        <Button startIcon={<NotificationsActive />} {...buttonProps} onClick={handleOpen}>
+          {label}
+        </Button>
+      )}
 
       <Dialog
         open={open}

@@ -799,17 +799,8 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               gap: 0.5,
               height: "100%",
               justifyContent: "center",
-              position: "relative",
             }}
           >
-            <ShareButton
-              iconOnly
-              url={shareUrl}
-              listingId={id}
-              title={data.listing.title}
-              text={shareText}
-              sx={{ position: "absolute", top: 6, right: 6 }}
-            />
             <TitleText>{data.listing.title}</TitleText>
             <Divider sx={{ my: 0.25 }} />
             <Box
