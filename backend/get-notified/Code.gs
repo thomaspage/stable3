@@ -442,9 +442,13 @@ function seedListings_() {
 var BRAND_COLOR_ = '#d4842f';
 var FONT_ = 'Arial,Helvetica,sans-serif';
 
-/** Images used in the emails, served by the website (public/email/ in the website repo). */
+/**
+ * Images used in the emails, served by the website (public/email/ in the website repo).
+ * Bump ASSET_VERSION_ when an image changes: email apps cache images by their address.
+ */
+var ASSET_VERSION_ = '4';
 function asset_(name) {
-  return cfg_().siteUrl + '/email/' + name;
+  return cfg_().siteUrl + '/email/' + name + '?v=' + ASSET_VERSION_;
 }
 
 /**
