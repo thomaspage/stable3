@@ -79,9 +79,22 @@ const ShareButton = ({
 
   useEffect(() => {
     if (!openOnLoad) return;
+    if (openOnLoad === "copy") {
+      // From the email's "Copy this link": copy it right away and say so. Some browsers only
+      // allow copying after a tap; then the share window opens on "Copy link" instead.
+      navigator.clipboard
+        ?.writeText(url)
+        .then(() => setToast("Link copied"))
+        .catch(() => {
+          setHighlight("copy");
+          setOpen(true);
+        });
+      return;
+    }
     setOpen(true);
     if (openOnLoad === "email") setView("email");
     else if (openOnLoad !== "open") setHighlight(openOnLoad);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openOnLoad]);
 
   const openWindow = () => {
@@ -138,8 +151,8 @@ const ShareButton = ({
     { id: "messenger", label: "Messenger", onClick: shareMessenger },
     { id: "sms", label: "SMS", href: `sms:?&body=${enc(`${message} ${url}`)}` },
     { id: "instagram", label: "Instagram", onClick: shareInstagram },
-    { id: "facebook", label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}` },
     { id: "whatsapp", label: "WhatsApp", href: `https://wa.me/?text=${enc(`${message} ${url}`)}` },
+    { id: "facebook", label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}` },
   ];
 
   const mailtoHref = `mailto:${enc(toEmail.trim())}?subject=${enc(title)}&body=${enc(`${message}\n\n${url}`)}`;
@@ -256,9 +269,11 @@ const ShareButton = ({
                 ))}
               </Box>
 
-              {highlight && highlight !== "copy" && (
+              {highlight && (
                 <Typography variant="body2" color="primary" sx={{ fontWeight: 700 }}>
-                  Tap {targets.find((t) => t.id === highlight)?.label} to send it.
+                  {highlight === "copy"
+                    ? "Tap Copy link to copy it."
+                    : `Tap ${targets.find((t) => t.id === highlight)?.label} to send it.`}
                 </Typography>
               )}
             </DialogContent>
