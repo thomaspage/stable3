@@ -2,7 +2,7 @@ import { createTheme, CssBaseline, PaletteMode, useMediaQuery } from "@mui/mater
 import {
   Navigate,
   Route,
-  HashRouter as Router,
+  BrowserRouter as Router,
   Routes,
 } from "react-router-dom";
 import { ThemeProvider } from "styled-components";
@@ -12,16 +12,28 @@ import Listings from "./pages/Listings";
 import { useLanguageSwitcher } from "./locale";
 import {
   ApolloClient,
+  ApolloLink,
   ApolloProvider,
   InMemoryCache,
   createHttpLink,
+  from,
 } from "@apollo/client";
 import { setContext } from "@apollo/client/link/context";
 import Listing from "./pages/Listing";
 import Booking from "./pages/Booking/Booking";
 import NotFound from "./pages/NotFound/NotFound";
 import mapboxgl from "mapbox-gl";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+
+// LOCAL TEST PAGES + TEST MODE (npm start only). In the live site's build these
+// are null and the src/dev code is left out entirely. See src/dev/testMode.ts.
+// Keep `process.env.NODE_ENV === "development"` written inline in each line:
+// that is what lets the production build drop the src/dev files completely.
+const TestPages = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/TestPages")) : null;
+const TestModeBadge = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/TestModeBadge")) : null;
+const devLinks: ApolloLink[] =
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  process.env.NODE_ENV === "development" ? [require("./dev/testMode").testModeLink] : [];
 // Environment config with hardcoded fallbacks so the app works even if .env.local
 // isn't loaded (e.g. dev server not restarted). Real secrets should move to .env.local
 // over time — see .env.example for the full list of REACT_APP_* variables.
@@ -56,7 +68,7 @@ const authLink = setContext((_, { headers }) => ({
 // Initialize Apollo Client with auth and caching
 const client = new ApolloClient({
   cache: new InMemoryCache(),
-  link: authLink.concat(httpLink),
+  link: from([...devLinks, authLink, httpLink]),
 });
 
 function App() {
@@ -122,10 +134,25 @@ function App() {
               <Route path="listings" element={<Listings setMode={setMode} />} />
               <Route path="listings/:id" element={<Listing setMode={setMode} />} />
               <Route path="listings/:id/book" element={<Booking setMode={setMode} />} />
+              {TestPages && (
+                <Route
+                  path="test"
+                  element={
+                    <Suspense fallback={null}>
+                      <TestPages setMode={setMode} />
+                    </Suspense>
+                  }
+                />
+              )}
               {/* 404 page for unmatched routes */}
               <Route path="*" element={<NotFound setMode={setMode} />} />
             </Route>
           </Routes>
+          {TestModeBadge && (
+            <Suspense fallback={null}>
+              <TestModeBadge />
+            </Suspense>
+          )}
         </Router>
       </ThemeProvider>
     </ApolloProvider>

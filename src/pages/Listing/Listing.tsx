@@ -23,7 +23,7 @@ import {
   Container,
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Amenity } from "../../types";
 import { formatCurrency, formatDate } from "../../utils";
 import {
@@ -48,6 +48,8 @@ import { useMemo, useState, useEffect } from "react";
 import ImageCarousel from "components/ImageCarousel";
 import Map from "components/Map";
 import { EXTERNAL_URLS } from "../../constants";
+import GetNotifiedButton from "components/GetNotified";
+import ShareButton from "components/ShareButton";
 import { useGeocodedLocation, useReverseGeocodedAddress } from "../../geocode";
 
 // Short display labels for each Contentful amenity value.
@@ -401,6 +403,9 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
   const { id } = useParams();
   const navigate = useNavigate();
+  // "?share=1" comes from the alert email's "More ways to share" link: open the share window.
+  const [searchParams] = useSearchParams();
+  const shareOnLoad = searchParams.get("share") === "1";
 
   const [startIndex, setStartIndex] = useState<number | null>(null);
   const [videoOpen, setVideoOpen] = useState(false);
@@ -478,6 +483,9 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       : t("common.availableDate", {
           date: formatDate({ date: utcDate, language }),
         });
+
+  const shareUrl = `${window.location.origin}/listings/${id}`;
+  const shareText = `Check out this unit for rent: ${data.listing.title}${formattedDate ? ` (${formattedDate})` : ""}`;
 
   return (
     <ListingContainer>
@@ -783,8 +791,16 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               gap: 0.5,
               height: "100%",
               justifyContent: "center",
+              position: "relative",
             }}
           >
+            <ShareButton
+              iconOnly
+              url={shareUrl}
+              title={data.listing.title}
+              text={shareText}
+              sx={{ position: "absolute", top: 6, right: 6 }}
+            />
             <TitleText>{data.listing.title}</TitleText>
             <Divider sx={{ my: 0.25 }} />
             <Box
@@ -959,6 +975,28 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         >
           {EXTERNAL_URLS.EMAIL_ADDRESS}
         </Button>
+
+        <ShareButton
+          variant="outlined"
+          size="large"
+          label="SHARE"
+          url={shareUrl}
+          title={data.listing.title}
+          text={shareText}
+          openOnLoad={shareOnLoad}
+          sx={{ height: 48, padding: "10px 24px", fontSize: "1rem", boxSizing: "border-box" }}
+        />
+
+        {/* Full-width row (wraps under the buttons) for visitors this unit doesn't suit. */}
+        <Box sx={{ flexBasis: "100%", display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 0.5 }}>
+          <Typography color="text.secondary">Not the right fit?</Typography>
+          <GetNotifiedButton
+            source="listing-page"
+            label="Get notified about new units"
+            variant="text"
+            sx={{ fontWeight: 700 }}
+          />
+        </Box>
       </ContactContainer>
     </ListingContainer>
   );

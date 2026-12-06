@@ -1,5 +1,6 @@
 import Header from "components/Header";
-import { Button, Container, PaletteMode } from "@mui/material";
+import { Box, Button, Container, PaletteMode } from "@mui/material";
+import GetNotifiedButton from "components/GetNotified";
 import { NotFoundContainer, NotFoundTitle, NotFoundBody, NotFoundCard } from "./NotFound.styles";
 
 const NotFound = ({ setMode }: { setMode?: (mode: PaletteMode) => void }) => {
@@ -19,14 +20,17 @@ const NotFound = ({ setMode }: { setMode?: (mode: PaletteMode) => void }) => {
               listings page to continue.</p>
             </NotFoundBody>
 
-            <Button
-              variant="contained"
-              color="primary"
-              size="large"
-              href="#/listings"
-            >
-              View Listings
-            </Button>
+            <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap" }}>
+              <Button
+                variant="contained"
+                color="primary"
+                size="large"
+                href="/listings"
+              >
+                View Listings
+              </Button>
+              <GetNotifiedButton source="404-page" variant="outlined" size="large" />
+            </Box>
           </NotFoundCard>
         </NotFoundContainer>
       </Container>

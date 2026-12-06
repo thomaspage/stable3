@@ -21,3 +21,6 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# local email previews (npm run preview:emails)
+/backend/get-notified/previews/

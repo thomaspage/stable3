@@ -27,6 +27,8 @@ import {
 } from "./Header.styles";
 import ApplyButton from "components/ApplyButton";
 import ThemeSelector from "components/ThemeSelector";
+import { useUnitsAvailable } from "../../hooks/useUnitsAvailable";
+import { EXTERNAL_URLS } from "../../constants";
 
 /**
  * Header component with logo, theme selector, and navigation controls
@@ -65,6 +67,43 @@ const Header = ({
   const listingId = match ? match[1] : null;
   const isBookingPage = location.pathname.endsWith("/book");
 
+  // When every unit is rented there's nothing to visit, so BOOK A VISIT
+  // becomes CONTACT US (mailto). A listing's own page always keeps BOOK A
+  // VISIT since rented listings redirect away from their page.
+  const unitsAvailable = useUnitsAvailable();
+  const showContactInsteadOfBook = !listingId && unitsAvailable === false;
+
+  const bookOrContactButton = (sx: object, onAfterClick?: () => void) =>
+    showContactInsteadOfBook ? (
+      <Button
+        variant="outlined"
+        size="large"
+        color="inherit"
+        href={EXTERNAL_URLS.EMAIL}
+        onClick={onAfterClick}
+        sx={sx}
+      >
+        CONTACT US
+      </Button>
+    ) : (
+      <Button
+        variant="outlined"
+        size="large"
+        color="inherit"
+        onClick={() => {
+          onAfterClick?.();
+          if (listingId) navigate(`/listings/${listingId}/book`);
+          else if (onBookVisit) onBookVisit();
+          // Pages without their own handler (e.g. 404): go to the listings
+          // page and open its "Which unit would you like to visit?" popup.
+          else navigate("/listings", { state: { openBookVisit: true } });
+        }}
+        sx={sx}
+      >
+        BOOK A VISIT
+      </Button>
+    );
+
   return (
     <HeaderContainer alignWithContainer={alignWithContainer}>
       <Link to="/listings" style={{ display: 'inline-flex', alignItems: 'center' }} onClick={(e) => { handleViewChange?.(e as any, 'list'); }}>
@@ -73,20 +112,8 @@ const Header = ({
       
       {/* Desktop Options */}
       <HeaderOptions>
-        {!isBookingPage && (
-          <Button
-            variant="outlined"
-            size="large"
-            color="inherit"
-            onClick={() => {
-              if (listingId) navigate(`/listings/${listingId}/book`);
-              else if (onBookVisit) onBookVisit();
-            }}
-            sx={{ minHeight: 48, padding: "10px 24px", fontSize: "1rem", textTransform: 'uppercase' }}
-          >
-            BOOK A VISIT
-          </Button>
-        )}
+        {!isBookingPage &&
+          bookOrContactButton({ minHeight: 48, padding: "10px 24px", fontSize: "1rem", textTransform: 'uppercase' })}
 
         <ApplyButton />
 
@@ -141,21 +168,11 @@ const Header = ({
             <CloseIcon />
           </IconButton>
 
-          {!isBookingPage && (
-            <Button
-              variant="outlined"
-              size="large"
-              color="inherit"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                if (listingId) navigate(`/listings/${listingId}/book`);
-                else if (onBookVisit) onBookVisit();
-              }}
-              sx={{ minHeight: 48, padding: "10px 24px", fontSize: "1rem", marginBottom: 1, textTransform: 'uppercase' }}
-            >
-              BOOK A VISIT
-            </Button>
-          )}
+          {!isBookingPage &&
+            bookOrContactButton(
+              { minHeight: 48, padding: "10px 24px", fontSize: "1rem", marginBottom: 1, textTransform: 'uppercase' },
+              () => setMobileMenuOpen(false)
+            )}
 
           <ApplyButton />
 

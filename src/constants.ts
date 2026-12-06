@@ -102,9 +102,13 @@ export const PRICE_RANGE = {
 const STABL3_EMAIL_ADDRESS = "stabl3.rental@gmail.com";
 
 export const EXTERNAL_URLS = {
-  GOOGLE_FORM: "https://docs.google.com/forms/d/e/1FAIpQLSdiyd8JK8_U-QHjvppensyQkHpMouI8b2cP6O6N_tfTjwZngw/viewform?usp=sf_link",
+  GOOGLE_FORM: "https://docs.google.com/forms/d/e/1FAIpQLSe6ZKmbb9z0S_j6nE81VSZAlw_-kOu_mHEeQn9WnNsGmjrd2w/viewform?usp=sharing&ouid=114527166088011341610",
   EMAIL_ADDRESS: STABL3_EMAIL_ADDRESS,
   EMAIL: `mailto:${STABL3_EMAIL_ADDRESS}`,
   // Formbold endpoint for booking submissions
   BOOKING_API: "https://formbold.com/s/oJq8Y",
+  // "Get Notified" sign-ups: the Google Apps Script web app URL (ends in /exec).
+  // See backend/get-notified/README.md. While empty, the Get Notified form
+  // falls back to opening a pre-filled email to STABL3 instead.
+  NOTIFY_API: "https://script.google.com/macros/s/AKfycbykz9fJVvDlQr1cMnfIldgTUg7uecN0FNr-4fGQY3diuVivVL_7-2m5TiNfog9pOPh9Pg/exec",
 } as const;

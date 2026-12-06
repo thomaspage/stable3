@@ -8,6 +8,7 @@ export const ListingsContainer = styled("div")({
 });
 
 export const MapContainer = styled("div")({
+  position: "relative",
   flexBasis: 1000,
   flexGrow: 1,
   width: "100%",

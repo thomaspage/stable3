@@ -8,6 +8,8 @@ import {
   Typography,
   Paper,
   Box,
+  Grow,
+  alpha,
 } from "@mui/material";
 import {
   FiltersContainer,
@@ -24,17 +26,18 @@ import {
 import { useTranslation } from "react-i18next";
 import { gql, useQuery } from "@apollo/client";
 import Map from "../../components/Map";
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
 import Tile from "./Tile";
 import { Feature } from "../../components/Map/Map.types";
 import Filters from "./Filters";
 import { FilterOptions, FilterTypes } from "./Filters/Fitlers.types";
 import { Tune, Help } from "@mui/icons-material";
 import Header from "components/Header";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { formatCurrency, formatDate } from "../../utils";
 import { useGeocodedLocations } from "../../geocode";
 import { EXTERNAL_URLS } from "../../constants";
+import GetNotifiedButton from "../../components/GetNotified";
 import { NotFoundContainer } from "../NotFound/NotFound.styles";
 import { NotFoundCard, NotFoundTitle, NotFoundBody } from "../NotFound/NotFound.styles";
 
@@ -124,6 +127,16 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [bookDialogOpen, setBookDialogOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Arriving from another page's BOOK A VISIT (e.g. the 404 page): open the
+  // unit picker, then clear the flag so a refresh/back doesn't reopen it.
+  useEffect(() => {
+    if ((location.state as { openBookVisit?: boolean } | null)?.openBookVisit) {
+      setBookDialogOpen(true);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const resetAllFilters = () => {
     setFilters({});
@@ -205,6 +218,16 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     [data, loading, filters.sqftMin, filters.sqftMax], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  // Listings shown as tiles in list view: rented units (greyed out) + available
+  // units that pass the client-side sqft filter.
+  const tileListings = useMemo(
+    () =>
+      !loading && data?.listingCollection?.items?.length
+        ? data.listingCollection.items.filter((l: any) => l.rented || matchesSqft(l))
+        : [],
+    [data, loading, filters.sqftMin, filters.sqftMax], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   // Geocodes any listing whose Contentful `location` is empty but has an `address`.
   const geocodedById = useGeocodedLocations(visibleListings);
 
@@ -231,6 +254,86 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       })
       .filter(Boolean);
   }, [visibleListings, geocodedById]);
+
+  // True when the page loaded with no filters and every unit is rented.
+  const showNoUnitsBanner = !loading && !filtersActive && !features?.length;
+
+  // In list view the card is centered on the whole screen (not just the area
+  // under the fixed header). We measure where the scrolling listings area
+  // starts and the card's height, then pin the card's center to mid-screen.
+  const viewRef = useRef<HTMLDivElement>(null);
+  const noUnitsCardRef = useRef<HTMLDivElement>(null);
+  const [noUnitsTop, setNoUnitsTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!showNoUnitsBanner || view !== "list") return;
+    const update = () => {
+      const viewEl = viewRef.current;
+      if (!viewEl) return;
+      const viewTop = viewEl.getBoundingClientRect().top;
+      const cardHalf = (noUnitsCardRef.current?.offsetHeight ?? 0) / 2;
+      // Never let the card slide up under the header on short screens.
+      setNoUnitsTop(Math.max(window.innerHeight / 2 - viewTop, cardHalf + 12));
+    };
+    update();
+    window.addEventListener("resize", update);
+    const observer = new ResizeObserver(update);
+    if (viewRef.current) observer.observe(viewRef.current);
+    if (noUnitsCardRef.current) observer.observe(noUnitsCardRef.current);
+    return () => {
+      window.removeEventListener("resize", update);
+      observer.disconnect();
+    };
+  }, [showNoUnitsBanner, view]);
+
+  // Floating "pop-up" card (always shown, not dismissible). Same look in both
+  // views; positioning is handled by the wrapper at each call site (sticky in
+  // list view, absolute over the map in map view).
+  const noUnitsBanner = (
+    <Grow in appear timeout={400}>
+      <Paper
+        elevation={12}
+        role="status"
+        sx={{
+          position: "relative",
+          pointerEvents: "auto",
+          width: "100%",
+          maxWidth: 560,
+          px: { xs: 3, sm: 4.5 },
+          py: { xs: 3, sm: 3.5 },
+          borderRadius: 4,
+          textAlign: "center",
+          borderTop: "6px solid",
+          borderColor: "primary.main", // same orange as the Contact Us button
+          bgcolor: (theme) => alpha(theme.palette.background.paper, 0.94),
+          backdropFilter: "blur(6px)",
+          boxShadow: "0 18px 50px rgba(0,0,0,0.35)",
+        }}
+      >
+        <Typography variant="h5" fontWeight={700}>
+          Sorry, no units are currently available.
+        </Typography>
+        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
+          All of our units are rented at the moment. Please check back soon, or contact
+          STABL3 to hear about upcoming availabilities.
+        </Typography>
+        <Box sx={{ mt: 2.5, display: "flex", gap: 1.5, justifyContent: "center", flexWrap: "wrap" }}>
+          <GetNotifiedButton
+            source="no-units-card"
+            variant="contained"
+            sx={{ borderRadius: 999, px: 3 }}
+          />
+          <Button
+            startIcon={<Help />}
+            variant="contained"
+            sx={{ borderRadius: 999, px: 3 }}
+            href={EXTERNAL_URLS.EMAIL}
+          >
+            Contact Us
+          </Button>
+        </Box>
+      </Paper>
+    </Grow>
+  );
 
   /**
    * Handler for when a map popup/marker is clicked
@@ -265,7 +368,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       />
 
       <ViewContainer>
-        <View $sidebarOpen={isSidebarOpen}>
+        <View ref={viewRef} $sidebarOpen={isSidebarOpen}>
           <ViewInner>
             {view === "map" && (
   <MapContainer>
@@ -273,7 +376,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '400px', padding: 40 }}>
         <div className="loader" />
       </div>
-    ) : !features?.length ? (
+    ) : filtersActive && !features?.length ? (
       <Tiles>
         <Grid container>
           <Grid item xs={12}>
@@ -284,7 +387,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                   Try adjusting your filters or reset them to see all listings again.
                   <p>You may contact STABL3 to ask about unlisted options.</p>
                 </NotFoundBody>
-                <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                   <Button
                     variant="contained"
                     color="primary"
@@ -293,6 +396,12 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                   >
                     Reset Filters
                   </Button>
+                  <GetNotifiedButton
+                    source="no-match-card"
+                    variant="outlined"
+                    size="large"
+                  />
+
                   <Button 
                     startIcon={<Help />} 
                     variant="outlined" 
@@ -308,7 +417,26 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         </Grid>
       </Tiles>
     ) : (
-      <Map features={features} onPopupClick={handlePopupClick} />
+      <>
+        {showNoUnitsBanner && (
+          // Centered over the map; clicks outside the card still reach the map.
+          <Box
+            sx={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 2,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              px: 2,
+              pointerEvents: "none",
+            }}
+          >
+            {noUnitsBanner}
+          </Box>
+        )}
+        <Map features={features} onPopupClick={handlePopupClick} />
+      </>
     )}
   </MapContainer>
 )}
@@ -326,8 +454,10 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                   </Grid>
                 </Tiles>
               ) : (
-                // If there are no listings returned for the current filters, show the NotFound-style card
-                !(features?.length) ? (
+                // Show the "No units match" card only when filters are active and
+                // nothing available matches. With no filters set, fall through to
+                // the normal grid so rented units still display (greyed out).
+                (filtersActive ? !features?.length : !tileListings.length) ? (
                   <Tiles>
                     <Grid container>
                       <Grid item xs={12}>
@@ -339,7 +469,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                               <p>You may contact STABL3 to ask about unlisted options.</p>
                             </NotFoundBody>
 
-                            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                               <Button
                                 variant="contained"
                                 color="primary"
@@ -348,6 +478,12 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                               >
                                 Reset Filters
                               </Button>
+
+                              <GetNotifiedButton
+                                source="no-match-card"
+                                variant="outlined"
+                                size="large"
+                              />
 
                               <Button 
                                 startIcon={<Help />} 
@@ -365,10 +501,34 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     </Grid>
                   </Tiles>
                 ) : (
-                  <Tiles>
+                  <Tiles style={showNoUnitsBanner ? { minHeight: "100%", boxSizing: "border-box" } : undefined}>
+                    {showNoUnitsBanner && (
+                      // Zero-height sticky anchor pinned to the middle of the
+                      // screen, so the card stays centered while scrolling.
+                      // alignItems: flex-start stops the card from being
+                      // stretched/squashed to the anchor's zero height.
+                      <Box
+                        sx={{
+                          position: "sticky",
+                          top: noUnitsTop ?? "50%",
+                          height: 0,
+                          zIndex: 5,
+                          display: "flex",
+                          alignItems: "flex-start",
+                          justifyContent: "center",
+                          pointerEvents: "none",
+                        }}
+                      >
+                        <Box
+                          ref={noUnitsCardRef}
+                          sx={{ width: "100%", display: "flex", alignItems: "flex-start", justifyContent: "center", transform: "translateY(-50%)" }}
+                        >
+                          {noUnitsBanner}
+                        </Box>
+                      </Box>
+                    )}
                     <Grid container spacing={3}>
-                      {data?.listingCollection.items
-                        .filter((listing: any) => listing.rented || matchesSqft(listing))
+                      {tileListings
                         .map((listing: any) => {
                           return (
                             <Grid

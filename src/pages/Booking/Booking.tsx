@@ -49,6 +49,7 @@ import Map from "../../components/Map";
 import NavigateBefore from "@mui/icons-material/NavigateBefore";
 import { gql, useQuery } from "@apollo/client";
 import { EXTERNAL_URLS } from "../../constants";
+import GetNotifiedButton from "../../components/GetNotified";
 import { useGeocodedLocation, useReverseGeocodedAddress } from "../../geocode";
 import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
@@ -885,6 +886,17 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
             Thank you!
           </Typography>
+
+          <Box sx={{ mt: 2.5, pt: 2, borderTop: 1, borderColor: "divider" }}>
+            <Typography variant="body2" color="text.secondary">
+              Want to hear about other units as they become available?
+            </Typography>
+            <GetNotifiedButton
+              source="booking-confirmation"
+              variant="outlined"
+              sx={{ mt: 1, borderRadius: 999, px: 2.5 }}
+            />
+          </Box>
         </DialogContent>
         <DialogActions sx={{ justifyContent: "center", pb: 2 }}>
           <Button
