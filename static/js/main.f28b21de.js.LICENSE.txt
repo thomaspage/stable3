@@ -51,6 +51,12 @@
  */
 
 /**
+ * @license qrcode.react
+ * Copyright (c) Paul O'Shannessy
+ * SPDX-License-Identifier: ISC
+ */
+
+/**
  * @mui/styled-engine-sc v6.0.0-alpha.14
  *
  * @license MIT
