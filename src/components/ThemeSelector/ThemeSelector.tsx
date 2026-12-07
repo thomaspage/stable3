@@ -1,6 +1,6 @@
 import * as amplitude from "@amplitude/analytics-browser";
 import { Hamburger, ThemeSelectorContainer } from "./ThemeSelector.styles";
-import { PaletteMode, useTheme } from "@mui/material";
+import { PaletteMode, Tooltip, useTheme } from "@mui/material";
 import { DarkMode, LightMode } from "@mui/icons-material";
 
 /**
@@ -32,9 +32,17 @@ const ThemeSelector = ({
 
   return (
     <ThemeSelectorContainer>
-      <Hamburger size="large" color="inherit" onClick={toggleTheme}  >
-        <newMode.icon fontSize="large" />
-      </Hamburger>
+      {/* Hover label names the mode the button switches to. */}
+      <Tooltip title={newMode.mode === "dark" ? "Dark" : "Light"}>
+        <Hamburger
+          size="large"
+          color="inherit"
+          onClick={toggleTheme}
+          aria-label={newMode.mode === "dark" ? "Switch to dark mode" : "Switch to light mode"}
+        >
+          <newMode.icon fontSize="large" />
+        </Hamburger>
+      </Tooltip>
     </ThemeSelectorContainer>
   );
 };

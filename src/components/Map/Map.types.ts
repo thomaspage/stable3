@@ -39,4 +39,9 @@ export interface MapProps {
     onPopupClick?: (feature: Feature) => void;
     /** When false, clicking markers does not open popups (used on single-listing page) */
     allowMarkerPopups?: boolean;
+    /**
+     * Map stays centred on the unit: it can't be dragged or rotated, only zoomed in/out
+     * (+/− buttons, mouse wheel, pinch), always around the centre. Used on a listing's page.
+     */
+    zoomOnly?: boolean;
 }

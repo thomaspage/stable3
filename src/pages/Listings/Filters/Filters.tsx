@@ -1,7 +1,10 @@
+import GetNotifiedButton from "components/GetNotified";
 import {
   Button,
+  Divider,
   Slider,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import {
@@ -130,6 +133,22 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
     fontWeight: 600,
     fontSize: "0.95rem",
   };
+
+  /**
+   * A bedroom/bathroom choice no available unit has: greyed out, not clickable, and a
+   * hover message explains why. Returns null when the choice is available.
+   */
+  const unavailableChoice = (value: number, unavailable: boolean, reason: string) =>
+    unavailable ? (
+      <Tooltip key={value} title={reason} arrow>
+        {/* span: disabled buttons don't fire hover events themselves */}
+        <span style={{ display: "inline-flex", cursor: "not-allowed" }}>
+          <Button variant="outlined" disabled sx={{ ...toggleSx, color: undefined, width: "100%" }}>
+            {value}
+          </Button>
+        </span>
+      </Tooltip>
+    ) : null;
 
   const rangeBoxSx = (active: boolean) => ({
     flex: 1,
@@ -272,16 +291,22 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
         <>
           <Capitalized>{t("common.bedrooms")}</Capitalized>
           <ButtonsContainer>
-            {options.bedrooms.map((bedroom) => (
-              <Button
-                key={bedroom}
-                variant={bedrooms.has(bedroom) ? "contained" : "outlined"}
-                onClick={() => setBedrooms(toggleSet(bedrooms, bedroom))}
-                sx={bedrooms.has(bedroom) ? toggleSelectedSx : toggleSx}
-              >
-                {bedroom}
-              </Button>
-            ))}
+            {options.bedrooms.map((bedroom) =>
+              unavailableChoice(
+                bedroom,
+                !options.bedroomsAvailable.includes(bedroom),
+                `No ${bedroom}-bedroom units available right now`
+              ) || (
+                <Button
+                  key={bedroom}
+                  variant={bedrooms.has(bedroom) ? "contained" : "outlined"}
+                  onClick={() => setBedrooms(toggleSet(bedrooms, bedroom))}
+                  sx={bedrooms.has(bedroom) ? toggleSelectedSx : toggleSx}
+                >
+                  {bedroom}
+                </Button>
+              )
+            )}
           </ButtonsContainer>
         </>
       )}
@@ -291,16 +316,22 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
         <>
           <Capitalized>{t("common.bathrooms")}</Capitalized>
           <ButtonsContainer>
-            {options.bathrooms.map((bathroom) => (
-              <Button
-                key={bathroom}
-                variant={bathrooms.has(bathroom) ? "contained" : "outlined"}
-                onClick={() => setBathrooms(toggleSet(bathrooms, bathroom))}
-                sx={bathrooms.has(bathroom) ? toggleSelectedSx : toggleSx}
-              >
-                {bathroom}
-              </Button>
-            ))}
+            {options.bathrooms.map((bathroom) =>
+              unavailableChoice(
+                bathroom,
+                !options.bathroomsAvailable.includes(bathroom),
+                `No units with ${bathroom} bathroom${bathroom > 1 ? "s" : ""} available right now`
+              ) || (
+                <Button
+                  key={bathroom}
+                  variant={bathrooms.has(bathroom) ? "contained" : "outlined"}
+                  onClick={() => setBathrooms(toggleSet(bathrooms, bathroom))}
+                  sx={bathrooms.has(bathroom) ? toggleSelectedSx : toggleSx}
+                >
+                  {bathroom}
+                </Button>
+              )
+            )}
           </ButtonsContainer>
         </>
       )}
@@ -329,6 +360,19 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
         >
           Reset Filters
         </Button>
+
+        {/* For visitors who don't find the unit they're looking for. */}
+        <Divider sx={{ mt: 1.5, mb: 0.5 }} />
+        <Typography color="text.secondary" sx={{ textAlign: "center" }}>
+          Can't find what you're looking for?
+        </Typography>
+        <GetNotifiedButton
+          source="filters-panel"
+          label="Get notified of new units"
+          variant="text"
+          size="large"
+          sx={{ fontWeight: 700, alignSelf: "center" }}
+        />
       </div>
     </FiltersContainer>
   );

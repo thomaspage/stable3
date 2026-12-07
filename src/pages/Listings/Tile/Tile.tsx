@@ -94,6 +94,9 @@ const Tile = ({
                   onClick={(index) => navigate(`/listings/${id}`)}
                   // Show previews only on mobile/tablet (md and below)
                   showPreviews={showPreviewsForScreen}
+                  // Arrow keys flip the photos of the card under the mouse (or the
+                  // first available unit's card). Rented cards don't take part.
+                  keyboard={rented ? undefined : "hover"}
                 />
               ) : (
                 <NoPhotography />

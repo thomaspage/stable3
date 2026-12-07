@@ -171,8 +171,8 @@ function unsubscribePage_(token) {
       ? '<h2>Stop emails from STABL3?</h2>' +
         '<p>You will no longer receive availability alerts from STABL3.</p>' +
         '<button id="btn" onclick="go()">Unsubscribe</button>'
-      : '<h2>This unsubscribe link is not valid.</h2><p>Please email us at <a href="mailto:' +
-        esc_(c.replyTo) + '">' + esc_(c.replyTo) + '</a> and we will remove you right away.</p>') +
+      : '<h2>This unsubscribe link is not valid.</h2><p>Please <a href="mailto:' +
+        esc_(c.replyTo) + '?subject=Unsubscribe">contact us</a> and we will remove you right away.</p>') +
     '<p style="margin-top:24px"><a href="' + esc_(c.siteUrl) + '/listings">Back to stabl3.ca</a></p>' +
     '</div>' +
     // The script embeds the token, so only include it once the token is known to be safe.
@@ -449,7 +449,7 @@ var CARD_PATTERN_ = true;
  * Images used in the emails, served by the website (public/email/ in the website repo).
  * Bump ASSET_VERSION_ when an image changes: email apps cache images by their address.
  */
-var ASSET_VERSION_ = '7';
+var ASSET_VERSION_ = '8';
 function asset_(name) {
   return cfg_().siteUrl + '/email/' + name + '?v=' + ASSET_VERSION_;
 }
@@ -539,7 +539,7 @@ function sendShareEmail_(to, token, listing, fromName, note) {
     .concat(note ? ['', '"' + note + '" —' + firstName] : [])
     .concat(['', u.text, '', 'Not quite what you\'re looking for? Get notified as soon as new units become available: ' + notifyUrl,
       '', '--', 'You received this one-time email because ' + fromName + ' shared this unit with you on ' + c.siteUrl + '.',
-      c.senderName + ' · ' + c.replyTo])
+      '', senderText_()])
     .join('\n');
 
   MailApp.sendEmail({
@@ -689,10 +689,21 @@ function subscriberFooter_(sub) {
     senderLine_();
 }
 
+/**
+ * Last lines of every email: replies go to REPLY_TO, so no email address is shown.
+ * "Questions? Just reply to this email." + "STABL3" (+ mailing address if set). The website
+ * is already linked in the line above in every footer.
+ */
 function senderLine_() {
   var c = cfg_();
-  return esc_(c.senderName) + (c.mailingAddress ? ' · ' + esc_(c.mailingAddress) : '') + ' · ' +
-    '<a href="mailto:' + esc_(c.replyTo) + '" style="color:#777">' + esc_(c.replyTo) + '</a>';
+  return '<strong style="color:#555">Questions? Just reply to this email.</strong><br>' +
+    esc_(c.senderName) + (c.mailingAddress ? ' · ' + esc_(c.mailingAddress) : '');
+}
+
+/** Plain-text version of senderLine_. */
+function senderText_() {
+  var c = cfg_();
+  return 'Questions? Just reply to this email.\n' + c.senderName + (c.mailingAddress ? ' · ' + c.mailingAddress : '');
 }
 
 function sendWelcomeEmail_(sub) {
@@ -772,7 +783,7 @@ function footerText_(sub) {
   var c = cfg_();
   return '\n\n--\nYou are receiving this email because you signed up for availability alerts on ' + c.siteUrl +
     '.\nUnsubscribe: ' + unsubscribeUrl_(sub['Token']) +
-    '\n' + c.senderName + (c.mailingAddress ? ' · ' + c.mailingAddress : '') + ' · ' + c.replyTo;
+    '\n\n' + senderText_();
 }
 
 /** Pill button. All buttons share one size; iconUrl adds a small white icon (the Get Notified bell). */

@@ -2,7 +2,7 @@ import { gql, useQuery } from "@apollo/client";
 import {
   BedOutlined,
   EventAvailableOutlined,
-  Help,
+  MailOutline,
   LocalAtm,
   LocationOnOutlined,
   NavigateBefore,
@@ -499,18 +499,33 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     <ListingContainer>
       <Header setMode={setMode} alignWithContainer />
 
-      <Button
-        style={{ position: "sticky", top: 0, zIndex: 2 }}
-        onClick={() => {
-          // Ensure listings open in list view when returning from a single listing
-          localStorage.setItem('listingsView', 'list');
-          navigate("/listings");
-        }}
-        startIcon={<NavigateBefore sx={{ fontSize: 28 }} />}
-        sx={{ fontSize: '1rem', textTransform: 'none' }}
-      >
-        Back to Listings
-      </Button>
+      {/* Back to Listings on the left, Share icon on the right (above the photos' right edge). */}
+      {/* px: 8 px in from the photos' edges, matching the header's logo and buttons above. */}
+      <Box sx={{ position: "sticky", top: 0, zIndex: 2, display: "flex", alignItems: "center", justifyContent: "space-between", px: { md: "8px" } }}>
+        <Button
+          onClick={() => {
+            // Ensure listings open in list view when returning from a single listing
+            localStorage.setItem('listingsView', 'list');
+            navigate("/listings");
+          }}
+          startIcon={<NavigateBefore sx={{ fontSize: 28 }} />}
+          // Pulled left so the arrow lines up with the photos' left edge, the same way the
+          // Share button lines up with their right edge.
+          sx={{ fontSize: '1rem', textTransform: 'none', ml: '-12px' }}
+        >
+          Back to Listings
+        </Button>
+        <ShareButton
+          label="Share"
+          variant="outlined"
+          // Outlined "Share" button, so it stands out: we want visitors to share a lot.
+          sx={{ textTransform: "none", fontWeight: 700, fontSize: "1rem", px: 2, "& .MuiSvgIcon-root": { fontSize: 22 } }}
+          url={shareUrl}
+          listingId={id}
+          title={data.listing.title}
+          text={shareText}
+        />
+      </Box>
 
       {videoId && images.length >= 1 ? (
         // Video-tour layout: full-width hero, then a 50/50 split with 4 images
@@ -781,6 +796,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             aspectRatio={1.8}
             showPreviews
             popup
+            keyboard="always"
             startIndex={startIndex || 0}
           />
         </Container>
@@ -889,7 +905,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           </Paper>
         </TitleContainer>
         <MapContainer>
-          <Map features={features} allowMarkerPopups={false} />
+          <Map features={features} allowMarkerPopups={false} zoomOnly />
         </MapContainer>
       </TitleWithMap>
 
@@ -943,7 +959,15 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         })()}
       </BodyContainer>
 
-      <ContactContainer style={{ padding: "0 10px 60px", justifyContent: "center" }}>
+      {/* marginTop pulls the grey line a little closer to the text above (≈36 px instead of 46 px). */}
+      <ContactContainer style={{ padding: "0 10px 60px", marginTop: -10, justifyContent: "center" }}>
+        {/* Grey line between the unit's details and the actions. The space under it
+            matches the space between "Contact us" and the lower line. */}
+        <Box sx={{ flexBasis: "100%", display: "flex", justifyContent: "center" }}>
+          <Divider sx={{ width: "100%", maxWidth: 640, mb: "12px" }} />
+        </Box>
+
+        {/* Main actions: Book a visit (filled) and Apply (outlined, secondary). */}
         <Button
           variant="contained"
           size="large"
@@ -956,39 +980,43 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         </Button>
 
         <Button
-          variant="contained"
+          variant="outlined"
           size="large"
-          disableElevation
           href={EXTERNAL_URLS.GOOGLE_FORM}
           target="_blank"
-          sx={{ textTransform: "uppercase", height: 48, padding: "10px 24px", fontSize: "1rem", boxSizing: "border-box", border: "1px solid transparent" }}
+          sx={{ textTransform: "uppercase", height: 48, padding: "10px 24px", fontSize: "1rem", boxSizing: "border-box" }}
         >
-          {String(t("common.apply")).toUpperCase()}
+          APPLY DIRECTLY
         </Button>
 
-        <Button
-          startIcon={<Help />}
-          variant="outlined"
-          size="large"
-          href={EXTERNAL_URLS.EMAIL}
-          sx={{ height: 48, padding: "10px 24px", fontSize: "1rem", boxSizing: "border-box" }}
-        >
-          {EXTERNAL_URLS.EMAIL_ADDRESS}
-        </Button>
+        {/* Quieter row: Share and Contact us as text links. */}
+        <Box sx={{ flexBasis: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 1 }}>
+          <ShareButton
+            variant="text"
+            label="Share"
+            url={shareUrl}
+            listingId={id}
+            title={data.listing.title}
+            text={shareText}
+            openOnLoad={shareOnLoad}
+            sx={{ fontWeight: 700, textTransform: "none", fontSize: "1rem" }}
+          />
+          <Typography color="text.disabled" aria-hidden="true">·</Typography>
+          <Button
+            variant="text"
+            startIcon={<MailOutline />}
+            // Opens an email to STABL3 about this unit, with its link a few lines down.
+            href={`${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(`Question about ${data.listing.title}`)}&body=${encodeURIComponent(`\n\n\n${shareUrl}`)}`}
+            sx={{ fontWeight: 700, textTransform: "none", fontSize: "1rem" }}
+          >
+            Contact us
+          </Button>
+        </Box>
 
-        <ShareButton
-          variant="outlined"
-          size="large"
-          label="SHARE"
-          url={shareUrl}
-          listingId={id}
-          title={data.listing.title}
-          text={shareText}
-          openOnLoad={shareOnLoad}
-          sx={{ height: 48, padding: "10px 24px", fontSize: "1rem", boxSizing: "border-box" }}
-        />
-
-        {/* Full-width row (wraps under the buttons) for visitors this unit doesn't suit. */}
+        {/* Thin grey line, then a full-width row for visitors this unit doesn't suit. */}
+        <Box sx={{ flexBasis: "100%", display: "flex", justifyContent: "center" }}>
+          <Divider sx={{ width: "100%", maxWidth: 420, my: 0.5 }} />
+        </Box>
         <Box sx={{ flexBasis: "100%", display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 0.5 }}>
           <Typography color="text.secondary">Not the right fit?</Typography>
           <GetNotifiedButton

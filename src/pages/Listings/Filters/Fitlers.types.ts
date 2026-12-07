@@ -2,8 +2,13 @@
  * Props for the Filters component
  */
 export interface FilterOptions {
+  /** Bedroom choices shown (always 1–3, plus any larger unit that exists). */
   bedrooms: number[];
+  /** Bathroom choices shown (always 1–2, plus any larger unit that exists). */
   bathrooms: number[];
+  /** Choices that at least one available unit matches; the others are greyed out. */
+  bedroomsAvailable: number[];
+  bathroomsAvailable: number[];
   cities: string[];
   sqftMin: number;
   sqftMax: number;

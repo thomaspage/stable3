@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, ReactNode, useState } from "react";
 import {
   Box,
   Button,
@@ -34,6 +34,8 @@ type GetNotifiedButtonProps = Omit<ButtonProps, "onClick" | "href"> & {
   openOnLoad?: boolean;
   /** Render only the window, without the button. */
   hideButton?: boolean;
+  /** Custom trigger in place of the default button (e.g. the header's bell icon). */
+  renderButton?: (open: () => void) => ReactNode;
 };
 
 /**
@@ -46,6 +48,7 @@ const GetNotifiedButton = ({
   label = "Get Notified",
   openOnLoad = false,
   hideButton = false,
+  renderButton,
   ...buttonProps
 }: GetNotifiedButtonProps) => {
   const { i18n } = useTranslation();
@@ -118,11 +121,14 @@ const GetNotifiedButton = ({
 
   return (
     <>
-      {!hideButton && (
-        <Button startIcon={<NotificationsActive />} {...buttonProps} onClick={handleOpen}>
-          {label}
-        </Button>
-      )}
+      {!hideButton &&
+        (renderButton ? (
+          renderButton(handleOpen)
+        ) : (
+          <Button startIcon={<NotificationsActive />} {...buttonProps} onClick={handleOpen}>
+            {label}
+          </Button>
+        ))}
 
       <Dialog
         open={open}
@@ -216,8 +222,8 @@ const GetNotifiedButton = ({
 
                 {status === "error" && (
                   <Typography variant="body2" color="error" sx={{ mt: 1.5, textAlign: "center" }}>
-                    Sorry, something went wrong. Please try again, or email us at{" "}
-                    <Link href={EXTERNAL_URLS.EMAIL}>{EXTERNAL_URLS.EMAIL_ADDRESS}</Link>.
+                    Sorry, something went wrong. Please try again, or{" "}
+                    <Link href={EXTERNAL_URLS.EMAIL}>contact us</Link>.
                   </Typography>
                 )}
 

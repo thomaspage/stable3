@@ -20,4 +20,11 @@ export interface ImageCarouselProps {
     popup?: boolean;
     /** Starting index for the carousel (currently not used) */
     startIndex?: number;
+    /**
+     * Left/right arrow keys change the photo.
+     * "always": this carousel listens while it's on screen (the full-screen photo viewer).
+     * "hover": among the carousels marked "hover", the one under the mouse moves, or the
+     * first one on the page when the mouse isn't over any (the listings page cards).
+     */
+    keyboard?: "always" | "hover";
 }

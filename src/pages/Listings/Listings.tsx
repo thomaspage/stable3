@@ -10,8 +10,14 @@ import {
   Box,
   Grow,
   alpha,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
 } from "@mui/material";
+import ListIcon from "@mui/icons-material/List";
+import MapIcon from "@mui/icons-material/Map";
 import {
+  ContentToolbar,
   FiltersContainer,
   ListingsContainer,
   MapContainer,
@@ -175,6 +181,8 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const [filterOptions, setFilterOptions] = useState<FilterOptions>({
     bedrooms: [],
     bathrooms: [],
+    bedroomsAvailable: [],
+    bathroomsAvailable: [],
     cities: [],
     sqftMin: 0,
     sqftMax: 5000,
@@ -185,9 +193,16 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     const nonRented = data.listingCollection.items.filter((l: any) => !l.rented);
     const sqftValues = nonRented.map((l: any) => l.squareFootage).filter(Boolean) as number[];
     const allAmenities = nonRented.reduce((acc: string[], l: any) => acc.concat(l.amenities || []), [] as string[]).filter(Boolean);
+    // Always offer 1–3 bedrooms and 1–2 bathrooms; choices no available unit has are
+    // shown greyed out (see Filters).
+    const bedroomsAvailable = Array.from(new Set(nonRented.map((l: any) => l.bedrooms).filter(Boolean) as number[]));
+    const bathroomsAvailable = Array.from(new Set(nonRented.map((l: any) => l.bathrooms).filter(Boolean) as number[]));
+    const sorted = (values: number[]) => Array.from(new Set(values)).sort((a, b) => a - b);
     setFilterOptions({
-      bedrooms: Array.from(new Set([1].concat(nonRented.map((l: any) => l.bedrooms).filter(Boolean) as number[]))).sort((a, b) => a - b),
-      bathrooms: Array.from(new Set([1].concat(nonRented.map((l: any) => l.bathrooms).filter(Boolean) as number[]))).sort((a, b) => a - b),
+      bedrooms: sorted([1, 2, 3, ...bedroomsAvailable]),
+      bathrooms: sorted([1, 2, ...bathroomsAvailable]),
+      bedroomsAvailable,
+      bathroomsAvailable,
       cities: Array.from(new Set(nonRented.map((l: any) => l.city).filter(Boolean) as string[])).sort(),
       sqftMin: sqftValues.length ? Math.min(...sqftValues) : 0,
       sqftMax: sqftValues.length ? Math.max(...sqftValues) : 5000,
@@ -355,21 +370,52 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     }
   };
 
+  // Filters (slider icon) and List/Map switch.
+  const viewControls = (
+    <>
+      <Tooltip title={filtersActive ? "Filters (on)" : "Filters"}>
+        <Button
+          variant="outlined"
+          onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+          aria-label="Filters"
+          aria-pressed={isSidebarOpen}
+          sx={{
+            height: 40,
+            minWidth: 48,
+            px: 1,
+            ...(filtersActive && { borderColor: "warning.main", color: "warning.main", borderWidth: 2, "&:hover": { borderWidth: 2 } }),
+          }}
+        >
+          <Tune />
+        </Button>
+      </Tooltip>
+      <ToggleButtonGroup
+        size="small"
+        value={view}
+        exclusive
+        onChange={handleViewChange}
+        sx={{ "& .MuiToggleButton-root": { height: 40, px: 1.5, gap: 0.75, textTransform: "none", fontWeight: 700 } }}
+      >
+        <ToggleButton value="list" aria-label="List view">
+          <ListIcon fontSize="small" /> List
+        </ToggleButton>
+        <ToggleButton value="map" aria-label="Map view">
+          <MapIcon fontSize="small" /> Map
+        </ToggleButton>
+      </ToggleButtonGroup>
+    </>
+  );
+
   return (
     <ListingsContainer>
-      <Header
-        setMode={setMode}
-        isSidebarOpen={isSidebarOpen}
-        setIsSidebarOpen={setIsSidebarOpen}
-        handleViewChange={handleViewChange}
-        view={view}
-        filtersActive={filtersActive}
-        onBookVisit={() => setBookDialogOpen(true)}
-      />
+      {/* Filters and List/Map: in the header's bottom third on computers, in a toolbar
+          above the listings on phones/tablets. */}
+      <Header setMode={setMode} onBookVisit={() => setBookDialogOpen(true)} belowOptions={viewControls} />
 
       <ViewContainer>
         <View ref={viewRef} $sidebarOpen={isSidebarOpen}>
           <ViewInner>
+            <ContentToolbar>{viewControls}</ContentToolbar>
             {view === "map" && (
   <MapContainer>
     {loading ? (

@@ -6,6 +6,7 @@ import {
   PaletteMode,
   ToggleButton,
   ToggleButtonGroup,
+  Tooltip,
   useTheme,
   Drawer,
 } from "@mui/material";
@@ -16,9 +17,13 @@ import ListIcon from "@mui/icons-material/List";
 import MapIcon from "@mui/icons-material/Map";
 import MenuIcon from "@mui/icons-material/Menu";
 import CloseIcon from "@mui/icons-material/Close";
-import { Tune } from "@mui/icons-material";
+import { NotificationsActive, Tune } from "@mui/icons-material";
 import {
+  BellButton,
+  BelowOptions,
   FilterButton,
+  IconGroup,
+  RightColumn,
   HeaderContainer,
   HeaderOptions,
   Logo,
@@ -26,6 +31,7 @@ import {
   MobileDrawerContent,
 } from "./Header.styles";
 import ApplyButton from "components/ApplyButton";
+import GetNotifiedButton from "components/GetNotified";
 import ThemeSelector from "components/ThemeSelector";
 import { useUnitsAvailable } from "../../hooks/useUnitsAvailable";
 import { EXTERNAL_URLS } from "../../constants";
@@ -43,7 +49,14 @@ const Header = ({
   alignWithContainer,
   filtersActive,
   onBookVisit,
+  belowOptions,
 }: {
+  /**
+   * Computer screens only: a row under the header buttons (the listings page's Filters and
+   * List/Map). The right side then splits the logo's height: buttons on the top 2/3, this
+   * row on the bottom 1/3.
+   */
+  belowOptions?: React.ReactNode;
   setMode?: (mode: PaletteMode) => void;
   view?: "map" | "list";
   handleViewChange?: (
@@ -72,6 +85,9 @@ const Header = ({
   // VISIT since rented listings redirect away from their page.
   const unitsAvailable = useUnitsAvailable();
   const showContactInsteadOfBook = !listingId && unitsAvailable === false;
+
+  // Bell (Get notified of new units) on the listings page and on a listing's page.
+  const showBell = /^\/listings(\/[^/]+)?\/?$/.test(location.pathname);
 
   const bookOrContactButton = (sx: object, onAfterClick?: () => void) =>
     showContactInsteadOfBook ? (
@@ -107,27 +123,45 @@ const Header = ({
   return (
     <HeaderContainer alignWithContainer={alignWithContainer}>
       <Link to="/listings" style={{ display: 'inline-flex', alignItems: 'center' }} onClick={(e) => { handleViewChange?.(e as any, 'list'); }}>
-        <Logo src={logo} />
+        <Logo src={logo} className="header-logo" alt="Gestion STABL3 Management" />
       </Link>
       
-      {/* Desktop Options */}
-      <HeaderOptions>
+      {/* Desktop Options (+ optional row under them, e.g. Filters and List/Map) */}
+      <RightColumn className="header-right">
+      <HeaderOptions style={belowOptions ? { flex: "2 1 0", padding: "0 0 0 20px" } : undefined}>
         {!isBookingPage &&
           bookOrContactButton({ minHeight: 48, padding: "10px 24px", fontSize: "1rem", textTransform: 'uppercase' })}
 
         <ApplyButton />
 
+        <IconGroup>
+        {showBell && (
+          <GetNotifiedButton
+            source={listingId ? "header-bell-listing" : "header-bell"}
+            renderButton={(open) => (
+              <Tooltip title="Get notified of new units">
+                <BellButton size="large" color="inherit" onClick={open} aria-label="Get notified of new units">
+                  <NotificationsActive fontSize="large" />
+                </BellButton>
+              </Tooltip>
+            )}
+          />
+        )}
+
         {setMode && <ThemeSelector setMode={setMode} />}
 
         {setIsSidebarOpen && (
-          <FilterButton
-            active={filtersActive}
-            color="primary"
-            size="large"
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-          >
-            <Tune fontSize="large" />
-          </FilterButton>
+          <Tooltip title="Filters">
+            <FilterButton
+              active={filtersActive}
+              color="primary"
+              size="large"
+              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+              aria-label="Filters"
+            >
+              <Tune fontSize="large" />
+            </FilterButton>
+          </Tooltip>
         )}
 
         {handleViewChange && (
@@ -145,7 +179,10 @@ const Header = ({
             </ToggleButton>
           </ToggleButtonGroup>
         )}
+        </IconGroup>
       </HeaderOptions>
+      {belowOptions && <BelowOptions>{belowOptions}</BelowOptions>}
+      </RightColumn>
 
       {/* Mobile Hamburger Menu */}
       <MobileMenuButton
@@ -175,6 +212,15 @@ const Header = ({
             )}
 
           <ApplyButton />
+
+          {showBell && (
+            <GetNotifiedButton
+              source={listingId ? "header-menu-listing" : "header-menu"}
+              variant="outlined"
+              color="primary"
+              size="large"
+            />
+          )}
 
           {setMode && <ThemeSelector setMode={setMode} />}
 

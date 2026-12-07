@@ -20,14 +20,15 @@ export const ThemeSelectorContainer = styled("div")(({ theme }) => ({
 export const Hamburger = styled(IconButton)(({ theme }) => ({
   pointerEvents: "auto",
   minWidth: 0,
-  height: 64,
-  width: 64,
+  // Same size as the header's other icon buttons (Header.styles HEADER_ICON_SIZE / _FONT).
+  height: 52,
+  width: 52,
   borderRadius: 1000,
   // lineHeight: "1rem",
   textTransform: "uppercase",
   fontSize: "0.7rem",
   "& .MuiSvgIcon-root": {
-    fontSize: 32,
+    fontSize: 36,
   },
   // zIndex: 1,
 

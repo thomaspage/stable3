@@ -11,6 +11,7 @@ export const MapContainer = styled("div")({
   position: "relative",
   flexBasis: 1000,
   flexGrow: 1,
+  minHeight: 0,
   width: "100%",
   height: "100%",
 });
@@ -25,7 +26,7 @@ export const ViewContainer = styled("div")({
 
 export const Tiles = styled("div")(({ theme }) => ({
   // Reduce bottom padding so content doesn't leave excess space on small/medium screens
-  padding: "12px 30px 20px 30px",
+  padding: "8px 30px 20px 30px",
 
   [theme.breakpoints.down("md")]: {
     padding: "8px 20px 12px 20px",
@@ -92,7 +93,31 @@ export const ViewInner = styled("div")({
   direction: "ltr",
   height: "100%",
   width: "100%",
+  // Toolbar on top, then the list or the map filling the rest.
+  display: "flex",
+  flexDirection: "column",
 });
+
+/**
+ * Phones/tablets only: row above the listings (list or map) with Filters and List/Map on
+ * the right, lined up with the cards' right edge. On computers they sit in the header.
+ */
+export const ContentToolbar = styled("div")(({ theme }) => ({
+  display: "none",
+  justifyContent: "flex-end",
+  alignItems: "center",
+  gap: 8,
+  flexShrink: 0,
+
+  [theme.breakpoints.down("md")]: {
+    display: "flex",
+    padding: "4px 20px 12px",
+  },
+
+  [theme.breakpoints.down("sm")]: {
+    padding: "4px 16px 12px",
+  },
+}));
 
 export const SidebarButton = styled(IconButton)<{ active?: boolean }>(({ theme, active }) => ({
   // Keep button visible and accessible above content; use fixed positioning on mobile so

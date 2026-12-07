@@ -49,6 +49,12 @@
     display: none;
 }
 
+/* Zoom-only map (a listing's page): it can't be dragged, so no grab-hand cursor. */
+.map-zoom-only .mapboxgl-canvas-container.mapboxgl-interactive,
+.map-zoom-only .mapboxgl-canvas-container.mapboxgl-interactive:active {
+    cursor: default;
+}
+
 .mapboxgl-popup {
     z-index: 1;
 }

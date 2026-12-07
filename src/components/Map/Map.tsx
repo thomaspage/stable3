@@ -9,7 +9,9 @@ import { Link } from "react-router-dom";
 import { formatCurrency, formatDateWithOrdinal } from "../../utils";
 import PlayArrow from "@mui/icons-material/PlayArrow";
 import { useTranslation } from "react-i18next";
-import { Paper, Typography, useTheme, Box, Button } from "@mui/material";
+import { Paper, Typography, useTheme, Box, Button, ButtonGroup } from "@mui/material";
+import Add from "@mui/icons-material/Add";
+import Remove from "@mui/icons-material/Remove";
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import BedOutlined from '@mui/icons-material/BedOutlined';
 import ShowerOutlined from '@mui/icons-material/ShowerOutlined';
@@ -19,7 +21,7 @@ import LocationOnOutlined from '@mui/icons-material/LocationOnOutlined';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, SINGLE_LISTING_ZOOM } from "../../constants";
 
 
-const Map = ({ features, onPopupClick, allowMarkerPopups = true }: MapProps) => {
+const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = false }: MapProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
   const {
@@ -51,7 +53,20 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true }: MapProps) => 
       style: "mapbox://styles/mapbox/light-v11",
       center: DEFAULT_MAP_CENTER,
       zoom: DEFAULT_MAP_ZOOM,
+      // zoomOnly: no dragging/rotating; wheel and pinch zoom around the centre (the unit).
+      ...(zoomOnly && {
+        dragPan: false,
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+        boxZoom: false,
+        doubleClickZoom: false,
+        keyboard: false,
+        scrollZoom: { around: "center" },
+        touchZoomRotate: { around: "center" },
+      }),
     });
+    if (zoomOnly) map.current.touchZoomRotate.disableRotation();
 
     // Close popup when clicking on the map (outside a marker)
     const handleMapClick = (e: any) => {
@@ -77,7 +92,7 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true }: MapProps) => 
         map.current.off('click', handleMapClick);
       }
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- zoomOnly is fixed per map
 
   // Update map style when theme changes (light/dark mode)
   useEffect(() => {
@@ -355,13 +370,48 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true }: MapProps) => 
   }, [features, language, onPopupClick, allowMarkerPopups, t]);
 
   return (
-    <div style={{ height: "100%" }}>
+    <div className={zoomOnly ? "map-zoom-only" : undefined} style={{ height: "100%", position: "relative" }}>
       {popup?.lngLat && map.current && (
         <Popup lngLat={popup.lngLat} map={map.current}>
           {popup.content}
         </Popup>
       )}
       <div ref={mapContainer} style={{ width: "100%", height: "100%" }}></div>
+
+      {/* zoomOnly: + / − buttons (Mapbox's own controls are hidden site-wide in Map.css). */}
+      {zoomOnly && (
+        <ButtonGroup
+          orientation="vertical"
+          variant="contained"
+          color="inherit"
+          disableElevation
+          sx={{
+            position: "absolute",
+            top: 10,
+            right: 10,
+            zIndex: 1,
+            boxShadow: 2,
+            borderRadius: 2,
+            overflow: "hidden",
+            "& .MuiButton-root": {
+              minWidth: 36,
+              width: 36,
+              height: 36,
+              p: 0,
+              bgcolor: "background.paper",
+              color: "text.primary",
+              "&:hover": { bgcolor: "action.hover" },
+            },
+          }}
+        >
+          <Button aria-label="Zoom in" onClick={() => map.current?.zoomIn()}>
+            <Add fontSize="small" />
+          </Button>
+          <Button aria-label="Zoom out" onClick={() => map.current?.zoomOut()}>
+            <Remove fontSize="small" />
+          </Button>
+        </ButtonGroup>
+      )}
     </div>
   );
 };
