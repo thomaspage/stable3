@@ -49,6 +49,7 @@ import ImageCarousel from "components/ImageCarousel";
 import Map from "components/Map";
 import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "components/GetNotified";
+import LogoLoader from "components/LogoLoader";
 import ShareButton from "components/ShareButton";
 import type { ShareIntent } from "components/ShareButton/ShareButton";
 import { useGeocodedLocation, useReverseGeocodedAddress } from "../../geocode";
@@ -464,7 +465,8 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     }
   }, [data, loading, navigate]);
 
-  if (loading) return null;
+  // While the unit loads: full-screen loading screen (no header), mark in the exact centre.
+  if (loading) return <LogoLoader fullScreen />;
   if (!data?.listing) return null;
 
   const price = formatCurrency({ amount: data.listing.price, language });

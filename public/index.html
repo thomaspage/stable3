@@ -9,6 +9,17 @@
     <link rel="icon" type="image/png" sizes="16x16" href="%PUBLIC_URL%/favicon-16x16.png" />
     <link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.png" />
 
+    <!-- Loading screen (shown until the app starts): match the visitor's light/dark mode. -->
+    <link rel="stylesheet" href="%PUBLIC_URL%/loading.css" />
+    <script>
+      try {
+        var m = localStorage.getItem("mode");
+        if (m === "dark" || (!m && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.classList.add("stabl3-dark");
+        }
+      } catch (e) {}
+    </script>
+
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#ffffff" />
 
@@ -60,7 +71,12 @@
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
-    <div id="root"></div>
+    <!-- The loading screen sits inside #root, so the app replaces it as soon as it starts. -->
+    <div id="root">
+      <div class="stabl3-boot stabl3-loader" role="status" aria-label="Loading">
+        <img src="%PUBLIC_URL%/email/stabl3-mark.png" alt="" />
+      </div>
+    </div>
     <!--
       This HTML file is a template.
       If you open it directly in the browser, you will see an empty page.

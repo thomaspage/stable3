@@ -44,6 +44,7 @@ import { formatCurrency, formatDate } from "../../utils";
 import { useGeocodedLocations } from "../../geocode";
 import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "../../components/GetNotified";
+import LogoLoader from "../../components/LogoLoader";
 import { NotFoundContainer } from "../NotFound/NotFound.styles";
 import { NotFoundCard, NotFoundTitle, NotFoundBody } from "../NotFound/NotFound.styles";
 
@@ -174,6 +175,12 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     },
     errorPolicy: "all",
   });
+
+  // First load of the page: full-screen loading screen (mark centred, no header). Later
+  // reloads (filters changing) keep the small in-place loader so the screen doesn't flash.
+  const loadedOnce = useRef(false);
+  if (!loading) loadedOnce.current = true;
+  const firstLoad = loading && !loadedOnce.current;
 
   // Capture the available filter options from the first (unfiltered) data load.
   // Computed once, never re-derived, so the option buttons don't disappear as
@@ -408,6 +415,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
   return (
     <ListingsContainer>
+      {firstLoad && <LogoLoader fullScreen />}
       {/* Filters and List/Map: in the header's bottom third on computers, in a toolbar
           above the listings on phones/tablets. */}
       <Header setMode={setMode} onBookVisit={() => setBookDialogOpen(true)} belowOptions={viewControls} />
@@ -419,9 +427,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             {view === "map" && (
   <MapContainer>
     {loading ? (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '400px', padding: 40 }}>
-        <div className="loader" />
-      </div>
+      <LogoLoader />
     ) : filtersActive && !features?.length ? (
       <Tiles>
         <Grid container>
@@ -493,9 +499,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 <Tiles>
                   <Grid container>
                     <Grid item xs={12}>
-                      <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}>
-                        <div className="loader" />
-                      </div>
+                      <LogoLoader />
                     </Grid>
                   </Grid>
                 </Tiles>
