@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -14,7 +14,8 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { ArrowBack, CheckCircleOutline, Close, MoreHoriz, Send, Share } from "@mui/icons-material";
+import { ArrowBack, CheckCircleOutline, Close, MoreHoriz, QrCode2, Send, Share } from "@mui/icons-material";
+import { QRCodeSVG } from "qrcode.react";
 import { EXTERNAL_URLS } from "../../constants";
 
 /** What the share window starts on: from the email's links (?share=email, ?share=messenger…). */
@@ -36,7 +37,13 @@ type ShareButtonProps = Omit<ButtonProps, "onClick" | "href"> & {
   openOnLoad?: ShareIntent | null;
 };
 
-type TargetId = "copy" | "facebook" | "messenger" | "sms" | "email" | "others";
+type TargetId = "copy" | "facebook" | "messenger" | "sms" | "email" | "others" | "whatsapp" | "x" | "qr";
+
+/** Options drawn with an icon instead of an image from /email/. */
+const ICON_TARGETS: Partial<Record<TargetId, { bg: string; icon: JSX.Element }>> = {
+  others: { bg: "#8e8e93", icon: <MoreHoriz sx={{ fontSize: 30 }} /> },
+  qr: { bg: "#3a3a3c", icon: <QrCode2 sx={{ fontSize: 28 }} /> },
+};
 
 const isTouchDevice = () =>
   typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
@@ -44,10 +51,62 @@ const isTouchDevice = () =>
 const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 const NAME_KEY = "stabl3:shareName";
 
+const QR_GREY = "#4f4f4f"; // the logo's grey
+const QR_ORANGE = "#d4842f";
+// Corner rounding of the orange markers, in QR squares (0 = square). Rounded scans fine with
+// phone cameras (tested), though some strict desktop QR readers (OpenCV) reject it.
+const QR_ROUND = 1.8;
+
+/**
+ * QR code in STABL3 colours: grey squares like the logo, the three corner markers redrawn as
+ * rounded orange boxes, and the STABL3 house mark in the middle. Still scans normally (high error
+ * correction; the corner markers keep their shape).
+ */
+const BrandedQr = ({ value, size = 220 }: { value: string; size?: number }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [modules, setModules] = useState(0);
+  useEffect(() => {
+    // The QR's grid size (e.g. 41×41) depends on the link's length; read it from the drawing.
+    const vb = ref.current?.querySelector("svg")?.getAttribute("viewBox");
+    setModules(vb ? Number(vb.split(" ")[2]) : 0);
+  }, [value]);
+  const corners = modules ? [[0, 0], [modules - 7, 0], [0, modules - 7]] : [];
+  return (
+    <Box ref={ref} sx={{ position: "relative", width: size, height: size }}>
+      <QRCodeSVG
+        value={value}
+        size={size}
+        level="H"
+        marginSize={0}
+        fgColor={QR_GREY}
+        imageSettings={{ src: "/email/stabl3-mark.png", width: size * 0.19, height: size * 0.24, excavate: true }}
+      />
+      {modules > 0 && (
+        <svg
+          viewBox={`0 0 ${modules} ${modules}`}
+          width={size}
+          height={size}
+          style={{ position: "absolute", inset: 0, overflow: "visible" }}
+          aria-hidden="true"
+        >
+          {corners.map(([x, y]) => (
+            <g key={`${x}-${y}`}>
+              {/* White cover one module wider than the marker, so no grey edge shows around it. */}
+              <rect x={x - 1} y={y - 1} width={9} height={9} fill="#fff" />
+              <rect x={x + 0.5} y={y + 0.5} width={6} height={6} rx={QR_ROUND} fill="none" stroke={QR_ORANGE} strokeWidth={1} />
+              <rect x={x + 2} y={y + 2} width={3} height={3} rx={QR_ROUND / 2} fill={QR_ORANGE} />
+            </g>
+          ))}
+        </svg>
+      )}
+    </Box>
+  );
+};
+
 /**
  * "Share" button for a unit. Opens a window with Email (STABL3 emails the friend a nice
  * "<name> shared a unit with you" email), Copy link, then on phones/tablets Messenger, SMS
- * and Others (the phone's share sheet), or on computers Facebook.
+ * and Others (the phone's share sheet), or on computers Facebook, WhatsApp and X.
  */
 const ShareButton = ({
   url,
@@ -60,7 +119,7 @@ const ShareButton = ({
   ...buttonProps
 }: ShareButtonProps) => {
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<"targets" | "email" | "sent">("targets");
+  const [view, setView] = useState<"targets" | "email" | "sent" | "qr">("targets");
   const [highlight, setHighlight] = useState<TargetId | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -137,7 +196,7 @@ const ShareButton = ({
   const emailTarget = { id: "email" as TargetId, label: "Email", onClick: () => setView("email") };
   const copyTarget = { id: "copy" as TargetId, label: "Copy link", onClick: () => copyLink() };
   // Phones and tablets: their share sheet covers every other app. Computers have no useful
-  // share sheet, so they get Facebook instead.
+  // share sheet, so they get Facebook, WhatsApp and X instead.
   const targets: { id: TargetId; label: string; href?: string; onClick?: () => void }[] = isTouchDevice()
     ? [
         emailTarget,
@@ -150,6 +209,11 @@ const ShareButton = ({
         emailTarget,
         copyTarget,
         { id: "facebook", label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}` },
+        // Opens the WhatsApp desktop app or WhatsApp Web with the message ready.
+        { id: "whatsapp", label: "WhatsApp", href: `https://wa.me/?text=${enc(`${message} ${url}`)}` },
+        { id: "x", label: "X", href: `https://x.com/intent/post?text=${enc(message)}&url=${enc(url)}` },
+        // Scan with a phone to open the listing there (and share from the phone).
+        { id: "qr", label: "QR code", onClick: () => setView("qr") },
       ];
 
   const mailtoHref = `mailto:${enc(toEmail.trim())}?subject=${enc(title)}&body=${enc(`${message}\n\n${url}`)}`;
@@ -208,7 +272,8 @@ const ShareButton = ({
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
-        maxWidth="xs"
+        // Wider for the computer list (6 options) so they fit on one row.
+        maxWidth={view === "targets" && targets.length > 5 ? "sm" : "xs"}
         fullWidth
         PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
       >
@@ -232,7 +297,7 @@ const ShareButton = ({
                 Send them <strong>{title}</strong>.
               </Typography>
 
-              <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1.5, mb: 2 }}>
+              <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1, mb: 2 }}>
                 {targets.map((t) => (
                   <Box
                     key={t.id}
@@ -262,20 +327,20 @@ const ShareButton = ({
                       "&:hover img": { transform: "scale(1.08)" },
                     }}
                   >
-                    {t.id === "others" ? (
+                    {ICON_TARGETS[t.id] ? (
                       <Box
                         sx={{
                           width: 48,
                           height: 48,
                           borderRadius: "50%",
-                          bgcolor: "#8e8e93",
+                          bgcolor: ICON_TARGETS[t.id]!.bg,
                           color: "#fff",
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
                         }}
                       >
-                        <MoreHoriz sx={{ fontSize: 30 }} />
+                        {ICON_TARGETS[t.id]!.icon}
                       </Box>
                     ) : (
                       <img src={`/email/share-${t.id === "copy" ? "link" : t.id}.png`} alt="" width={48} height={48} />
@@ -363,6 +428,22 @@ const ShareButton = ({
                 <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center" }}>
                   Prefer your own email app? <Link href={mailtoHref}>Open it</Link>
                 </Typography>
+              </Box>
+            </DialogContent>
+          </>
+        )}
+
+        {view === "qr" && (
+          <>
+            <DialogTitle sx={{ textAlign: "center", fontSize: "1.5rem", fontWeight: 700, pt: 3.5, pb: 0.5 }}>
+              Scan with your phone
+            </DialogTitle>
+            <DialogContent sx={{ textAlign: "center", pb: 3 }}>
+              <Typography color="text.secondary" sx={{ mb: 2.5 }}>
+                Opens <strong>{title}</strong> on your phone, ready to send to anyone.
+              </Typography>
+              <Box sx={{ display: "inline-block", p: 1.5, bgcolor: "#fff", borderRadius: 2, lineHeight: 0 }}>
+                <BrandedQr value={url} />
               </Box>
             </DialogContent>
           </>
