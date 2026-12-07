@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Loading screen test | STABL3</title>
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <!-- Same styles as the real loading screen. -->
+    <link rel="stylesheet" href="/loading.css" />
+    <style>
+      body { margin: 0; font-family: Roboto, Arial, sans-serif; }
+      .controls {
+        position: fixed; left: 0; right: 0; bottom: 24px; z-index: 10000;
+        display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+      }
+      .controls button {
+        font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+        border: 1px solid #d4842f; background: #fff; color: #d4842f;
+      }
+      .controls button.on { background: #d4842f; color: #fff; }
+      .note { position: fixed; top: 16px; left: 0; right: 0; text-align: center; z-index: 10000;
+        font-size: 13px; color: #888; }
+    </style>
+  </head>
+  <body>
+    <!-- Exactly what visitors see while stabl3.ca loads, kept on screen for testing. -->
+    <div class="stabl3-boot stabl3-loader" role="status" aria-label="Loading">
+      <img src="/email/stabl3-mark.png" alt="" />
+    </div>
+    <p class="note">STABL3 loading screen (test page)</p>
+    <div class="controls">
+      <button id="light" class="on" type="button">Light</button>
+      <button id="dark" type="button">Dark</button>
+      <button id="reload" type="button">Reload stabl3.ca</button>
+    </div>
+    <script>
+      var root = document.documentElement;
+      function setDark(on) {
+        root.classList.toggle("stabl3-dark", on);
+        document.getElementById("dark").classList.toggle("on", on);
+        document.getElementById("light").classList.toggle("on", !on);
+      }
+      document.getElementById("light").onclick = function () { setDark(false); };
+      document.getElementById("dark").onclick = function () { setDark(true); };
+      document.getElementById("reload").onclick = function () { location.href = "/listings"; };
+      setDark(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    </script>
+  </body>
+</html>

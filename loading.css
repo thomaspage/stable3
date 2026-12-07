@@ -1,0 +1,55 @@
+/*
+ * STABL3 loading animation: the house mark, wobbling on its base with the same rhythm as the
+ * header's Get Notified bell.
+ * Used by the first-load screen (index.html), the React <LogoLoader /> and loading-test.html.
+ */
+
+.stabl3-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stabl3-loader img {
+  /* Phone 80 px, tablet 110 px, computer 140 px (sizes set below). */
+  height: 80px;
+  width: auto;
+  /* Wobbles from the bottom centre, like a house rocking on its base. */
+  transform-origin: 50% 100%;
+  animation: stabl3-loader-ring 1.5s ease-in-out infinite;
+}
+
+/* Same swing as the bell (18°, -16°, 12°, -8°, 4°), then a short rest, on repeat. */
+@keyframes stabl3-loader-ring {
+  0% { transform: rotate(0); }
+  10% { transform: rotate(18deg); }
+  20% { transform: rotate(-16deg); }
+  30% { transform: rotate(12deg); }
+  40% { transform: rotate(-8deg); }
+  50% { transform: rotate(4deg); }
+  60%, 100% { transform: rotate(0); }
+}
+
+/* Tablet */
+@media (min-width: 600px) {
+  .stabl3-loader img { height: 110px; }
+}
+
+/* Computer */
+@media (min-width: 1024px) {
+  .stabl3-loader img { height: 140px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stabl3-loader img { animation: none; }
+}
+
+/* First load: full screen until the app replaces it. */
+.stabl3-boot {
+  position: fixed;
+  inset: 0;
+  background: #ffffff;
+  z-index: 9999;
+}
+
+html.stabl3-dark .stabl3-boot { background: #121212; }
