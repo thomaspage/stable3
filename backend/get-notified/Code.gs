@@ -442,6 +442,8 @@ function seedListings_() {
 
 var BRAND_COLOR_ = '#d4842f';
 var FONT_ = 'Arial,Helvetica,sans-serif';
+// Faint STABL3 logo pattern behind the email card (see layout_). false = plain white card.
+var CARD_PATTERN_ = true;
 
 /**
  * Images used in the emails, served by the website (public/email/ in the website repo).
@@ -457,6 +459,7 @@ function asset_(name) {
  *   "🏠 2 bed · $1,525 · Buckingham · Move-in Ready"   or   "… · For March 1st"
  * The full address goes in the preview line (the grey text shown next to the subject).
  * opts.dark: test only, sends a "what it looks like in dark mode" preview (see darkPreview_).
+ * opts.tag: test only, a label put in front of the subject.
  */
 function sendListingEmail_(sub, listing, opts) {
   var c = cfg_();
@@ -478,7 +481,7 @@ function sendListingEmail_(sub, listing, opts) {
   var dark = opts && opts.dark;
   MailApp.sendEmail({
     to: sub['Email'],
-    subject: (dark ? '[Dark mode preview] ' : '') + subject,
+    subject: (opts && opts.tag ? '[' + opts.tag + '] ' : '') + (dark ? '[Dark mode preview] ' : '') + subject,
     htmlBody: dark ? darkPreview_(html) : html,
     body: heading + '\n' + intro + '\n\n' + u.text + footerText_(sub),
     name: c.senderName,
@@ -498,14 +501,15 @@ function sendShareEmail_(to, token, listing, fromName, note) {
   var subject = fromName + ' shared a unit with you: ' + u.title;
   var heading = fromName + ' thought you might like this place!';
 
-  // Their note as a chat bubble (orange top edge like the website's pop-ups, little tail
-  // at the bottom left).
+  // Their note as a chat bubble in italics, signed with their first name (orange top edge
+  // like the website's pop-ups, little tail at the bottom left).
+  var firstName = String(fromName).trim().split(/\s+/)[0];
   var noteRow = note
     ? '<tr><td align="center" style="padding:18px 24px 0">' +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">' +
       '<tr><td style="background:#fbe8d4;border-top:4px solid ' + BRAND_COLOR_ + ';border-radius:14px;padding:14px 18px;' +
-      'text-align:left;font-family:' + FONT_ + ';font-size:15px;line-height:1.5;color:#333">' +
-      '“' + esc_(note).replace(/\n/g, '<br>') + '”' +
+      'text-align:left;font-family:' + FONT_ + ';font-size:15px;line-height:1.5;font-style:italic;color:#333">' +
+      '“' + esc_(note).replace(/\n/g, '<br>') + '” —' + esc_(firstName) +
       '</td></tr>' +
       '<tr><td style="padding:0 0 0 30px;font-size:0;line-height:0;text-align:left">' +
       '<div style="width:0;height:0;border-top:14px solid #fbe8d4;border-right:18px solid transparent"></div>' +
@@ -532,7 +536,7 @@ function sendShareEmail_(to, token, listing, fromName, note) {
     senderLine_();
 
   var text = [heading]
-    .concat(note ? ['', '"' + note + '"'] : [])
+    .concat(note ? ['', '"' + note + '" —' + firstName] : [])
     .concat(['', u.text, '', 'Not quite what you\'re looking for? Get notified as soon as new units become available: ' + notifyUrl,
       '', '--', 'You received this one-time email because ' + fromName + ' shared this unit with you on ' + c.siteUrl + '.',
       c.senderName + ' · ' + c.replyTo])
@@ -618,12 +622,12 @@ function unitParts_(listing) {
     '</td></tr>' +
     '</table>' +
     '</td></tr>' +
-    shareRow_(url, title, when);
+    shareRow_(url);
 
   var text = [title]
     .concat([availabilityLine, listing.shortKeyDescription, facts, price].filter(Boolean))
     .concat(['', 'View full details: ' + url, 'Book a visit: ' + url + '/book', '',
-      'Know someone looking for a place? Share this unit with them: ' + url])
+      'Know someone looking for a place? Share this listing with them: ' + url + '?share=open'])
     .join('\n');
 
   return { url: url, title: title, when: when, rows: rows, text: text, hasMap: !!map };
@@ -647,47 +651,30 @@ function staticMap_(listing) {
 }
 
 /**
- * "Know someone looking?" block: the unit's link to copy first (selectable text + a Copy
- * button that opens the unit page's share window on "Copy link"), then the apps to share
- * directly with.
- * Messenger, Instagram and Email open the unit page's share window (those can't be shared
- * straight from an email); SMS, WhatsApp and Facebook work directly.
+ * "Know someone looking?" block: two icons that open the unit page's share window, on the
+ * email form or on the full list (Copy link, Messenger, SMS, the phone's share sheet…).
+ * Sharing works much better on the website than from inside an email.
  */
-function shareRow_(url, title, when) {
-  var message = 'Check out this unit for rent: ' + title + (when.now ? ' (available now)' : ' (available ' + when.month + ')');
-  var enc = encodeURIComponent;
+function shareRow_(url) {
   var items = [
     ['email', 'Email', url + '?share=email'],
-    ['messenger', 'Messenger', url + '?share=messenger'],
-    ['sms', 'SMS', 'sms:?&body=' + enc(message + ' ' + url)],
-    ['instagram', 'Instagram', url + '?share=instagram'],
-    ['whatsapp', 'WhatsApp', 'https://wa.me/?text=' + enc(message + ' ' + url)],
-    ['facebook', 'Facebook', 'https://www.facebook.com/sharer/sharer.php?u=' + enc(url)],
+    ['link', 'Share', url + '?share=open'],
   ];
   return (
     '<tr><td align="center" style="padding:28px 24px 22px;font-family:' + FONT_ + '">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
     '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
     '<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#222">Know someone looking for a place?</p>' +
-    '<p style="margin:0 0 14px;font-size:14px;color:#555">Share this unit with a friend or family member:</p>' +
-    // The link as plain text you can select (not a link; split at the dot so email apps don't
-    // turn it into one), with a Copy button that opens the page's share window on "Copy link".
-    '<p style="margin:0 0 6px;font-size:13px;color:#777">Copy this link:</p>' +
-    '<p style="margin:0 0 14px;font-size:0">' +
-    '<span style="display:inline-block;vertical-align:middle;padding:7px 12px;background:#f6f6f6;border:1px solid #e5e5e5;' +
-    'border-radius:8px 0 0 8px;color:#333;font-size:13px;line-height:18px;word-break:break-all;-webkit-user-select:all;' +
-    'user-select:all;cursor:text">' + plainUrl_(url) + '</span>' +
-    '<a href="' + esc_(url + '?share=copy') + '" style="display:inline-block;vertical-align:middle;padding:7px 14px;' +
-    'background:' + BRAND_COLOR_ + ';border:1px solid ' + BRAND_COLOR_ + ';border-radius:0 8px 8px 0;color:#ffffff;' +
-    'font-size:13px;line-height:18px;font-weight:bold;text-decoration:none">Copy</a></p>' +
-    '<p style="margin:0 0 8px;font-size:13px;color:#777">or share directly:</p>' +
-    '<div style="font-size:0;line-height:0">' +
+    '<p style="margin:0 0 14px;font-size:14px;color:#555">Share this listing with a friend or family member:</p>' +
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>' +
     items.map(function (i) {
-      return '<a href="' + esc_(i[2]) + '" title="' + esc_(i[1]) + '" style="display:inline-block;margin:0 3px 6px;text-decoration:none">' +
-        '<img src="' + esc_(asset_('share-' + i[0] + '.png')) + '" width="36" height="36" alt="' + esc_(i[1]) + '" ' +
-        'style="display:block;border:0;border-radius:50%"></a>';
+      return '<td align="center" style="padding:0 12px">' +
+        '<a href="' + esc_(i[2]) + '" title="' + esc_(i[1]) + '" style="text-decoration:none;color:#555">' +
+        '<img src="' + esc_(asset_('share-' + i[0] + '.png')) + '" width="48" height="48" alt="' + esc_(i[1]) + '" ' +
+        'style="display:block;margin:0 auto 6px;border:0;border-radius:50%">' +
+        '<span style="font-family:' + FONT_ + ';font-size:13px;color:#555">' + esc_(i[1]) + '</span></a></td>';
     }).join('') +
-    '</div>' +
+    '</tr></table>' +
     '</td></tr></table>' +
     '</td></tr>'
   );
@@ -706,17 +693,6 @@ function senderLine_() {
   var c = cfg_();
   return esc_(c.senderName) + (c.mailingAddress ? ' · ' + esc_(c.mailingAddress) : '') + ' · ' +
     '<a href="mailto:' + esc_(c.replyTo) + '" style="color:#777">' + esc_(c.replyTo) + '</a>';
-}
-
-/**
- * The unit's address as text (no https://), split into separate pieces at the first dot so
- * email apps don't turn it into a link; it still copies as one normal address.
- */
-function plainUrl_(url) {
-  var text = url.replace(/^https?:\/\//, '');
-  var dot = text.indexOf('.');
-  if (dot < 0) return esc_(text);
-  return '<span>' + esc_(text.slice(0, dot)) + '</span><span>.</span><span>' + esc_(text.slice(dot + 1)) + '</span>';
 }
 
 function sendWelcomeEmail_(sub) {
@@ -739,29 +715,29 @@ function sendWelcomeEmail_(sub) {
 }
 
 /**
- * Wraps table rows (<tr>…</tr>) in the centered white card + footer. The card has the
- * STABL3 logo repeated very faintly in the background (apps that don't show background
- * images, like Outlook on Windows, simply show white).
+ * Wraps table rows (<tr>…</tr>) in the centered white card + footer. With CARD_PATTERN_,
+ * the card has the STABL3 logo repeated very faintly in the background (transparent image,
+ * marks outlined in white; apps that don't show background images simply show white).
+ * Dark mode: nothing forces light colours, so inboxes in dark mode (Gmail's apps, Outlook)
+ * can darken the email their usual way. The grey logo reads on both light and dark.
  */
 function layout_(rows, footerHtml, preview) {
   var pattern = asset_('pattern.png');
+  var cardBg = CARD_PATTERN_
+    ? 'background="' + esc_(pattern) + '" bgcolor="#ffffff" style="max-width:600px;background-color:#ffffff;' +
+      'background-image:url(\'' + esc_(pattern) + '\');background-repeat:repeat;background-size:180px 180px;'
+    : 'bgcolor="#ffffff" style="max-width:600px;background-color:#ffffff;';
   return (
-    // Dark mode: ask the apps that honour it (Apple Mail, Outlook) to keep the light design.
-    // Gmail's apps darken emails anyway; the design copes with that (transparent pattern,
-    // grey logo that reads on light and dark, explicit text colours).
-    '<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only">' +
     // Preview line: hidden text that inboxes show next to the subject. The filler after it
     // stops the inbox from adding the start of the email after it.
     (preview
       ? '<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f4f4f4;opacity:0">' +
         esc_(preview) + new Array(40).join('&#847;&zwnj;&nbsp;') + '</div>'
       : '') +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f4;color-scheme:light only">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f4">' +
     '<tr><td align="center" style="padding:24px 12px">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" ' +
-    'background="' + esc_(pattern) + '" bgcolor="#ffffff" ' +
-    'style="max-width:600px;background-color:#ffffff;background-image:url(\'' + esc_(pattern) + '\');background-repeat:repeat;' +
-    'background-size:180px 180px;border-radius:16px;border-top:6px solid ' + BRAND_COLOR_ + ';text-align:center">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" ' + cardBg +
+    'border-radius:16px;border-top:6px solid ' + BRAND_COLOR_ + ';text-align:center">' +
     rows +
     '</table>' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" style="max-width:600px">' +
@@ -778,7 +754,6 @@ function layout_(rows, footerHtml, preview) {
  */
 function darkPreview_(html) {
   return html
-    .replace('content="light only"><meta name="supported-color-schemes" content="light only">', 'content="dark">')
     .replace(/background:#f4f4f4/g, 'background:#121212')
     .replace(/bgcolor="#ffffff"/g, 'bgcolor="#1f1f1f"')
     .replace(/background-color:#ffffff/g, 'background-color:#1f1f1f')
@@ -884,6 +859,29 @@ function sendTestEmails() {
   sendListingEmail_(sub, Object.assign({}, listing, { availableDate: later.toISOString() }), { dark: true });
   console.log('Sent "available now", "available ' + later.toISOString().slice(0, 7) + '" and a dark-mode preview for "' +
     pick.title + '" to ' + me + (cfg_().mapboxToken ? '' : ' (no map: add the MAPBOX_TOKEN script property)'));
+}
+
+/**
+ * Dark-mode check: emails you the same "available now" alert twice, A with the faint logo
+ * pattern behind the card and B without, to compare on a phone in dark mode.
+ */
+function sendPatternTestEmails() {
+  var items = (contentfulQuery_(ALL_LISTINGS_QUERY).listingCollection || {}).items || [];
+  var pick = items.filter(function (l) { return l && !l.rented; })[0] || items[0];
+  if (!pick) throw new Error('No listings found in Contentful.');
+  var listing = Object.assign({}, fetchListing_(pick.sys.id), { availableDate: null });
+  var me = Session.getEffectiveUser().getEmail();
+  var sub = { Email: me, Token: '00000000-0000-0000-0000-000000000000' };
+  var saved = CARD_PATTERN_;
+  try {
+    CARD_PATTERN_ = true;
+    sendListingEmail_(sub, listing, { tag: 'A: pattern' });
+    CARD_PATTERN_ = false;
+    sendListingEmail_(sub, listing, { tag: 'B: no pattern' });
+  } finally {
+    CARD_PATTERN_ = saved;
+  }
+  console.log('Sent pattern A/B test emails for "' + pick.title + '" to ' + me);
 }
 
 /** Emails you (the script owner) a sample "a friend shared a unit with you" email. */

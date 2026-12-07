@@ -14,7 +14,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { ArrowBack, CheckCircleOutline, Close, Send, Share } from "@mui/icons-material";
+import { ArrowBack, CheckCircleOutline, Close, MoreHoriz, Send, Share } from "@mui/icons-material";
 import { EXTERNAL_URLS } from "../../constants";
 
 /** What the share window starts on: from the email's links (?share=email, ?share=messenger…). */
@@ -36,7 +36,7 @@ type ShareButtonProps = Omit<ButtonProps, "onClick" | "href"> & {
   openOnLoad?: ShareIntent | null;
 };
 
-type TargetId = "copy" | "facebook" | "messenger" | "whatsapp" | "instagram" | "sms" | "email";
+type TargetId = "copy" | "facebook" | "messenger" | "sms" | "email" | "others";
 
 const isTouchDevice = () =>
   typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
@@ -45,9 +45,9 @@ const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.
 const NAME_KEY = "stabl3:shareName";
 
 /**
- * "Share" button for a unit. Opens a window with, in order: Copy link, Facebook,
- * Messenger, WhatsApp, Instagram, SMS and Email (STABL3 emails the friend a nice
- * "<name> shared a unit with you" email). Icons are the same as in the emails.
+ * "Share" button for a unit. Opens a window with Email (STABL3 emails the friend a nice
+ * "<name> shared a unit with you" email), Copy link, then on phones/tablets Messenger, SMS
+ * and Others (the phone's share sheet), or on computers Facebook.
  */
 const ShareButton = ({
   url,
@@ -83,7 +83,7 @@ const ShareButton = ({
     // makes browsers ask for clipboard permission, a tap on Copy link doesn't.
     setOpen(true);
     if (openOnLoad === "email") setView("email");
-    else if (openOnLoad !== "open") setHighlight(openOnLoad);
+    else if (openOnLoad === "copy" || openOnLoad === "messenger") setHighlight(openOnLoad);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openOnLoad]);
 
@@ -128,22 +128,29 @@ const ShareButton = ({
     window.open("https://www.messenger.com/", "_blank", "noopener");
   };
 
-  const shareInstagram = async () => {
-    // Instagram has no share link: phones use the share sheet, computers paste the link.
-    if (canNativeShare && isTouchDevice() && (await nativeShare())) return;
-    await copyLink("Link copied, paste it in your Instagram message");
-    window.open("https://www.instagram.com/direct/inbox/", "_blank", "noopener");
+  // "Others": the phone's own share sheet (Instagram, WhatsApp, Facebook, any app).
+  const shareOthers = async () => {
+    if (canNativeShare && (await nativeShare())) return;
+    await copyLink();
   };
 
-  const targets: { id: TargetId; label: string; href?: string; onClick?: () => void }[] = [
-    { id: "email", label: "Email", onClick: () => setView("email") },
-    { id: "copy", label: "Copy link", onClick: () => copyLink() },
-    { id: "messenger", label: "Messenger", onClick: shareMessenger },
-    { id: "sms", label: "SMS", href: `sms:?&body=${enc(`${message} ${url}`)}` },
-    { id: "instagram", label: "Instagram", onClick: shareInstagram },
-    { id: "whatsapp", label: "WhatsApp", href: `https://wa.me/?text=${enc(`${message} ${url}`)}` },
-    { id: "facebook", label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}` },
-  ];
+  const emailTarget = { id: "email" as TargetId, label: "Email", onClick: () => setView("email") };
+  const copyTarget = { id: "copy" as TargetId, label: "Copy link", onClick: () => copyLink() };
+  // Phones and tablets: their share sheet covers every other app. Computers have no useful
+  // share sheet, so they get Facebook instead.
+  const targets: { id: TargetId; label: string; href?: string; onClick?: () => void }[] = isTouchDevice()
+    ? [
+        emailTarget,
+        copyTarget,
+        { id: "messenger", label: "Messenger", onClick: shareMessenger },
+        { id: "sms", label: "SMS", href: `sms:?&body=${enc(`${message} ${url}`)}` },
+        ...(canNativeShare ? [{ id: "others" as TargetId, label: "Others", onClick: shareOthers }] : []),
+      ]
+    : [
+        emailTarget,
+        copyTarget,
+        { id: "facebook", label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}` },
+      ];
 
   const mailtoHref = `mailto:${enc(toEmail.trim())}?subject=${enc(title)}&body=${enc(`${message}\n\n${url}`)}`;
 
@@ -187,8 +194,8 @@ const ShareButton = ({
   return (
     <>
       {iconOnly ? (
-        <Tooltip title="Share this unit">
-          <IconButton aria-label="Share this unit" onClick={openWindow} color="primary" {...(buttonProps as any)}>
+        <Tooltip title="Share this listing">
+          <IconButton aria-label="Share this listing" onClick={openWindow} color="primary" {...(buttonProps as any)}>
             <Share />
           </IconButton>
         </Tooltip>
@@ -217,7 +224,7 @@ const ShareButton = ({
         {view === "targets" && (
           <>
             <DialogTitle sx={{ textAlign: "center", fontSize: "1.75rem", fontWeight: 700, pt: 3.5, pb: 0.5 }}>
-              Share this unit
+              Share this listing
             </DialogTitle>
             <DialogContent sx={{ textAlign: "center", pb: 3 }}>
               <Typography color="text.secondary">Know someone looking for a place?</Typography>
@@ -255,7 +262,24 @@ const ShareButton = ({
                       "&:hover img": { transform: "scale(1.08)" },
                     }}
                   >
-                    <img src={`/email/share-${t.id === "copy" ? "link" : t.id}.png`} alt="" width={48} height={48} />
+                    {t.id === "others" ? (
+                      <Box
+                        sx={{
+                          width: 48,
+                          height: 48,
+                          borderRadius: "50%",
+                          bgcolor: "#8e8e93",
+                          color: "#fff",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <MoreHoriz sx={{ fontSize: 30 }} />
+                      </Box>
+                    ) : (
+                      <img src={`/email/share-${t.id === "copy" ? "link" : t.id}.png`} alt="" width={48} height={48} />
+                    )}
                     <Typography variant="body2" sx={{ fontWeight: 400 }}>{t.label}</Typography>
                   </Box>
                 ))}
