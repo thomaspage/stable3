@@ -592,9 +592,10 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       <Dialog
         open={bookDialogOpen}
         onClose={() => setBookDialogOpen(false)}
-        maxWidth="md"
+        // One unit left: a narrow window instead of a wide one with a single card.
+        maxWidth={(data?.listingCollection?.items?.filter((l: any) => !l.rented).length ?? 0) <= 1 ? "xs" : "md"}
         fullWidth
-        PaperProps={{ sx: { borderRadius: 3 } }}
+        PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
         slotProps={{ backdrop: { sx: { backgroundColor: "rgba(0, 0, 0, 0.75)" } } }}
       >
         <DialogTitle sx={{ pb: 0.5, textAlign: "center", fontSize: "1.75rem", fontWeight: 700 }}>
@@ -629,7 +630,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     : null;
 
                   return (
-                    <Grid item xs={12} sm={6} key={listing.sys.id} sx={{ display: "flex" }}>
+                    <Grid item xs={12} sm={available.length > 1 ? 6 : 12} key={listing.sys.id} sx={{ display: "flex" }}>
                       <Paper
                         elevation={2}
                         onClick={() => {

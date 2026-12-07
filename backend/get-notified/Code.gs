@@ -447,7 +447,7 @@ var FONT_ = 'Arial,Helvetica,sans-serif';
  * Images used in the emails, served by the website (public/email/ in the website repo).
  * Bump ASSET_VERSION_ when an image changes: email apps cache images by their address.
  */
-var ASSET_VERSION_ = '6';
+var ASSET_VERSION_ = '7';
 function asset_(name) {
   return cfg_().siteUrl + '/email/' + name + '?v=' + ASSET_VERSION_;
 }
@@ -468,11 +468,11 @@ function sendListingEmail_(sub, listing, opts) {
   ].filter(Boolean).join(' · ') || u.title;
   var subject = '🏠 ' + facts + ' · ' + (u.when.now ? 'Move-in Ready' : 'For ' + u.when.short);
   var preview = [u.title, listing.squareFootage ? listing.squareFootage + ' sqft' : '', 'Book a visit'].filter(Boolean).join(' · ');
-  var heading = u.when.now ? 'A new unit just became available!' : 'A new unit will be available in ' + u.when.month + '!';
-  var introHtml = u.when.now
+  var heading = u.when.now ? 'A new unit just became available!' : 'A new unit will soon be available!';
+  var intro = u.when.now
     ? 'It\'s ready to move in. Book a visit soon, good units go fast.'
-    : 'Move-in date: <strong>' + esc_(u.when.date) + '</strong>. Book a visit now to secure it before anyone else.';
-  var intro = introHtml.replace(/<\/?strong>/g, '');
+    : 'Book a visit now to secure it before anyone else.';
+  var introHtml = esc_(intro);
 
   var html = layout_(headerRow_(heading, introHtml) + u.rows, subscriberFooter_(sub), preview);
   var dark = opts && opts.dark;
@@ -497,18 +497,20 @@ function sendShareEmail_(to, token, listing, fromName, note) {
   var u = unitParts_(listing);
   var subject = fromName + ' shared a unit with you: ' + u.title;
   var heading = fromName + ' thought you might like this place!';
-  var introHtml = u.when.now
-    ? 'It\'s available now and ready to move in.'
-    : 'It will be available for move-in on <strong>' + esc_(u.when.date) + '</strong>.';
-  var intro = introHtml.replace(/<\/?strong>/g, '');
 
+  // Their note as a chat bubble (orange top edge like the website's pop-ups, little tail
+  // at the bottom left).
   var noteRow = note
     ? '<tr><td align="center" style="padding:18px 24px 0">' +
-      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
-      '<td style="background:#fff7ef;border-left:4px solid ' + BRAND_COLOR_ + ';border-radius:8px;padding:12px 16px;' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">' +
+      '<tr><td style="background:#fbe8d4;border-top:4px solid ' + BRAND_COLOR_ + ';border-radius:14px;padding:14px 18px;' +
       'text-align:left;font-family:' + FONT_ + ';font-size:15px;line-height:1.5;color:#333">' +
       '“' + esc_(note).replace(/\n/g, '<br>') + '”' +
-      '</td></tr></table></td></tr>'
+      '</td></tr>' +
+      '<tr><td style="padding:0 0 0 30px;font-size:0;line-height:0;text-align:left">' +
+      '<div style="width:0;height:0;border-top:14px solid #fbe8d4;border-right:18px solid transparent"></div>' +
+      '</td></tr>' +
+      '</table></td></tr>'
     : '';
 
   // Same "Get Notified" (bell) button as on the website; ?notify=1 opens the sign-up window.
@@ -529,7 +531,7 @@ function sendShareEmail_(to, token, listing, fromName, note) {
     'We won\'t email you again unless you sign up.<br><br>' +
     senderLine_();
 
-  var text = [heading, intro]
+  var text = [heading]
     .concat(note ? ['', '"' + note + '"'] : [])
     .concat(['', u.text, '', 'Not quite what you\'re looking for? Get notified as soon as new units become available: ' + notifyUrl,
       '', '--', 'You received this one-time email because ' + fromName + ' shared this unit with you on ' + c.siteUrl + '.',
@@ -539,7 +541,7 @@ function sendShareEmail_(to, token, listing, fromName, note) {
   MailApp.sendEmail({
     to: to,
     subject: subject,
-    htmlBody: layout_(headerRow_(heading, introHtml) + noteRow + u.rows + notifyRow, footer),
+    htmlBody: layout_(headerRow_(heading, '') + noteRow + u.rows + notifyRow, footer),
     body: text,
     name: fromName + ' via ' + c.senderName,
     replyTo: c.replyTo,
@@ -547,17 +549,16 @@ function sendShareEmail_(to, token, listing, fromName, note) {
 }
 
 /**
- * Title block at the top of the card: the full STABL3 logo, heading and intro (intro is HTML).
- * The logo is transparent with a thin white outline: invisible on the white card, and it
- * keeps the dark lettering readable when an email app shows the email in dark mode.
+ * Title block at the top of the card: the full STABL3 logo (transparent, its grey reads on
+ * light and dark backgrounds), heading and optional intro (HTML).
  */
 function headerRow_(heading, introHtml) {
   return (
     '<tr><td align="center" style="padding:22px 24px 0;font-family:' + FONT_ + '">' +
-    '<img src="' + esc_(asset_('stabl3-logo.png')) + '" width="278" height="112" alt="Gestion STABL3 Management" ' +
+    '<img src="' + esc_(asset_('stabl3-logo.png')) + '" width="278" height="109" alt="Gestion STABL3 Management" ' +
     'style="display:block;margin:0 auto 24px;border:0">' +
     '<h1 style="margin:0;font-size:24px;line-height:1.3;color:#222">' + esc_(heading) + '</h1>' +
-    '<p style="margin:10px 0 0;font-size:15px;line-height:1.5;color:#555">' + introHtml + '</p>' +
+    (introHtml ? '<p style="margin:10px 0 0;font-size:15px;line-height:1.5;color:#555">' + introHtml + '</p>' : '') +
     '</td></tr>'
   );
 }
@@ -581,6 +582,7 @@ function unitParts_(listing) {
   var when = availability_(listing.availableDate);
   var title = listing.title || 'A STABL3 unit';
   var map = staticMap_(listing);
+  var availabilityLine = when.now ? 'Currently Available' : 'Available as of ' + when.date;
 
   var rows =
     // The unit inside an orange frame
@@ -602,16 +604,16 @@ function unitParts_(listing) {
         '</td></tr>'
       : '') +
     // Details + main buttons
-    '<tr><td align="center" style="padding:20px 16px 20px;font-family:' + FONT_ + ';font-size:15px;line-height:1.5;color:#333">' +
-    (when.now
-      ? '<p style="margin:0 0 4px;color:' + BRAND_COLOR_ + ';font-weight:bold;font-size:14px">Currently Available</p>'
-      : '') +
-    '<h2 style="margin:0 0 6px;font-size:20px;line-height:1.3;color:#222">' + esc_(title) + '</h2>' +
+    // Availability, title, description, facts, price: evenly spaced (8 px between lines).
+    '<tr><td align="center" style="padding:20px 16px 20px;font-family:' + FONT_ + ';font-size:15px;line-height:1.4;color:#333">' +
+    '<p style="margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:bold;color:' + BRAND_COLOR_ + '">' +
+    esc_(availabilityLine) + '</p>' +
+    '<h2 style="margin:0 0 8px;font-size:20px;line-height:1.3;color:#222">' + esc_(title) + '</h2>' +
     (listing.shortKeyDescription
-      ? '<p style="margin:0 0 6px;color:#555">' + esc_(listing.shortKeyDescription) + '</p>'
+      ? '<p style="margin:0 0 8px;color:#555">' + esc_(listing.shortKeyDescription) + '</p>'
       : '') +
-    (facts ? '<p style="margin:0;color:#555">' + esc_(facts) + '</p>' : '') +
-    (price ? '<p style="margin:4px 0 16px;color:#222;font-weight:bold">' + esc_(price) + '</p>' : '') +
+    (facts ? '<p style="margin:0 0 8px;color:#555">' + esc_(facts) + '</p>' : '') +
+    (price ? '<p style="margin:0 0 18px;color:#222;font-weight:bold">' + esc_(price) + '</p>' : '') +
     button_(url, 'View full details') + button_(url + '/book', 'Book a visit', true) +
     '</td></tr>' +
     '</table>' +
@@ -619,7 +621,7 @@ function unitParts_(listing) {
     shareRow_(url, title, when);
 
   var text = [title]
-    .concat([when.now ? 'Currently Available' : '', listing.shortKeyDescription, facts, price].filter(Boolean))
+    .concat([availabilityLine, listing.shortKeyDescription, facts, price].filter(Boolean))
     .concat(['', 'View full details: ' + url, 'Book a visit: ' + url + '/book', '',
       'Know someone looking for a place? Share this unit with them: ' + url])
     .join('\n');
@@ -630,8 +632,7 @@ function unitParts_(listing) {
 /**
  * Small map of the unit: a Mapbox static image (same light style as the website), shown
  * like any other picture in the email (not attached). Needs the MAPBOX_TOKEN script
- * property, a public "pk." key like the website's; without it the email has no map. The
- * Mapbox/OpenStreetMap credit is in the email footer instead of on the image.
+ * property, a public "pk." key like the website's; without it the email has no map.
  */
 function staticMap_(listing) {
   var loc = listing.location;
@@ -646,8 +647,9 @@ function staticMap_(listing) {
 }
 
 /**
- * "Know someone looking?" block: the unit's link to copy first (it opens the unit page,
- * which copies the link and says "Link copied"), then the apps to share directly with.
+ * "Know someone looking?" block: the unit's link to copy first (selectable text + a Copy
+ * button that opens the unit page's share window on "Copy link"), then the apps to share
+ * directly with.
  * Messenger, Instagram and Email open the unit page's share window (those can't be shared
  * straight from an email); SMS, WhatsApp and Facebook work directly.
  */
@@ -668,10 +670,16 @@ function shareRow_(url, title, when) {
     '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
     '<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#222">Know someone looking for a place?</p>' +
     '<p style="margin:0 0 14px;font-size:14px;color:#555">Share this unit with a friend or family member:</p>' +
+    // The link as plain text you can select (not a link; split at the dot so email apps don't
+    // turn it into one), with a Copy button that opens the page's share window on "Copy link".
     '<p style="margin:0 0 6px;font-size:13px;color:#777">Copy this link:</p>' +
-    '<p style="margin:0 0 14px"><a href="' + esc_(url + '?share=copy') + '" style="display:inline-block;padding:7px 12px;' +
-    'background:#f6f6f6;border:1px solid #e5e5e5;border-radius:8px;color:#333;font-size:13px;text-decoration:none;' +
-    'word-break:break-all">' + esc_(url.replace(/^https?:\/\//, '')) + '</a></p>' +
+    '<p style="margin:0 0 14px;font-size:0">' +
+    '<span style="display:inline-block;vertical-align:middle;padding:7px 12px;background:#f6f6f6;border:1px solid #e5e5e5;' +
+    'border-radius:8px 0 0 8px;color:#333;font-size:13px;line-height:18px;word-break:break-all;-webkit-user-select:all;' +
+    'user-select:all;cursor:text">' + plainUrl_(url) + '</span>' +
+    '<a href="' + esc_(url + '?share=copy') + '" style="display:inline-block;vertical-align:middle;padding:7px 14px;' +
+    'background:' + BRAND_COLOR_ + ';border:1px solid ' + BRAND_COLOR_ + ';border-radius:0 8px 8px 0;color:#ffffff;' +
+    'font-size:13px;line-height:18px;font-weight:bold;text-decoration:none">Copy</a></p>' +
     '<p style="margin:0 0 8px;font-size:13px;color:#777">or share directly:</p>' +
     '<div style="font-size:0;line-height:0">' +
     items.map(function (i) {
@@ -697,8 +705,18 @@ function subscriberFooter_(sub) {
 function senderLine_() {
   var c = cfg_();
   return esc_(c.senderName) + (c.mailingAddress ? ' · ' + esc_(c.mailingAddress) : '') + ' · ' +
-    '<a href="mailto:' + esc_(c.replyTo) + '" style="color:#777">' + esc_(c.replyTo) + '</a>' +
-    (c.mapboxToken ? '<br>Map © Mapbox © OpenStreetMap' : '');
+    '<a href="mailto:' + esc_(c.replyTo) + '" style="color:#777">' + esc_(c.replyTo) + '</a>';
+}
+
+/**
+ * The unit's address as text (no https://), split into separate pieces at the first dot so
+ * email apps don't turn it into a link; it still copies as one normal address.
+ */
+function plainUrl_(url) {
+  var text = url.replace(/^https?:\/\//, '');
+  var dot = text.indexOf('.');
+  if (dot < 0) return esc_(text);
+  return '<span>' + esc_(text.slice(0, dot)) + '</span><span>.</span><span>' + esc_(text.slice(dot + 1)) + '</span>';
 }
 
 function sendWelcomeEmail_(sub) {
@@ -729,8 +747,8 @@ function layout_(rows, footerHtml, preview) {
   var pattern = asset_('pattern.png');
   return (
     // Dark mode: ask the apps that honour it (Apple Mail, Outlook) to keep the light design.
-    // Gmail's apps darken emails anyway; the design copes with that (transparent pattern and
-    // logo with thin white outlines, explicit text colours).
+    // Gmail's apps darken emails anyway; the design copes with that (transparent pattern,
+    // grey logo that reads on light and dark, explicit text colours).
     '<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only">' +
     // Preview line: hidden text that inboxes show next to the subject. The filler after it
     // stops the inbox from adding the start of the email after it.
@@ -766,7 +784,7 @@ function darkPreview_(html) {
     .replace(/background-color:#ffffff/g, 'background-color:#1f1f1f')
     .replace(/background:#ffffff/g, 'background:#1f1f1f')
     .replace(/background:#f6f6f6/g, 'background:#2b2b2b')
-    .replace(/background:#fff7ef/g, 'background:#3a2c1f')
+    .replace(/#fbe8d4/g, '#3a2c1f')
     .replace(/#e5e5e5/g, '#444444')
     .replace(/#eeeeee/g, '#3a3a3a')
     .replace(/color:#222/g, 'color:#f1f1f1')

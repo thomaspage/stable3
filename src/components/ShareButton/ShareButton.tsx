@@ -79,18 +79,8 @@ const ShareButton = ({
 
   useEffect(() => {
     if (!openOnLoad) return;
-    if (openOnLoad === "copy") {
-      // From the email's "Copy this link": copy it right away and say so. Some browsers only
-      // allow copying after a tap; then the share window opens on "Copy link" instead.
-      navigator.clipboard
-        ?.writeText(url)
-        .then(() => setToast("Link copied"))
-        .catch(() => {
-          setHighlight("copy");
-          setOpen(true);
-        });
-      return;
-    }
+    // From the email's "Copy" button the window opens on "Copy link": copying on page load
+    // makes browsers ask for clipboard permission, a tap on Copy link doesn't.
     setOpen(true);
     if (openOnLoad === "email") setView("email");
     else if (openOnLoad !== "open") setHighlight(openOnLoad);
@@ -226,7 +216,9 @@ const ShareButton = ({
 
         {view === "targets" && (
           <>
-            <DialogTitle sx={{ textAlign: "center", fontWeight: 700, pt: 3.5, pb: 0.5 }}>Share this unit</DialogTitle>
+            <DialogTitle sx={{ textAlign: "center", fontSize: "1.75rem", fontWeight: 700, pt: 3.5, pb: 0.5 }}>
+              Share this unit
+            </DialogTitle>
             <DialogContent sx={{ textAlign: "center", pb: 3 }}>
               <Typography color="text.secondary">Know someone looking for a place?</Typography>
               <Typography color="text.secondary" sx={{ mb: 2.5 }}>
@@ -282,7 +274,9 @@ const ShareButton = ({
 
         {view === "email" && (
           <>
-            <DialogTitle sx={{ textAlign: "center", fontWeight: 700, pt: 3.5, pb: 0.5 }}>Email this unit to a friend</DialogTitle>
+            <DialogTitle sx={{ textAlign: "center", fontSize: "1.5rem", fontWeight: 700, pt: 3.5, pb: 0.5 }}>
+              Email this unit to a friend
+            </DialogTitle>
             <DialogContent sx={{ pb: 3 }}>
               <Typography color="text.secondary" sx={{ textAlign: "center", mb: 2 }}>
                 We'll send them a nice email with the photos, price and your note, saying it's from you.

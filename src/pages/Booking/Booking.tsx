@@ -870,7 +870,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         onClose={() => setSubmitted(false)}
         maxWidth="xs"
         fullWidth
-        PaperProps={{ sx: { borderRadius: 3, padding: "8px 4px 4px" } }}
+        PaperProps={{ sx: { borderRadius: 3, padding: "8px 4px 4px", borderTop: "6px solid", borderColor: "primary.main" } }}
       >
         <DialogTitle sx={{ textAlign: "center", pb: 1 }}>
           <CheckCircleOutline sx={{ fontSize: 56, color: "primary.main", display: "block", mx: "auto", mb: 1 }} />
