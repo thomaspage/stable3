@@ -144,13 +144,20 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
   // Visitor statistics: what people filter on (bedrooms, budget, area…). Sent once they
   // stop adjusting for 1.5 s, so dragging a price doesn't send dozens of events.
-  const filtersSeen = useRef(false);
+  // Only real changes count: the filters panel re-writes the same empty filters when the page
+  // opens, which isn't a choice the visitor made.
+  const lastFilters = useRef<string | null>(null);
   useEffect(() => {
-    if (!filtersSeen.current) {
-      filtersSeen.current = true;
+    const set = Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== undefined && v !== ""));
+    const json = JSON.stringify(set);
+    if (lastFilters.current === null || lastFilters.current === json) {
+      lastFilters.current = json;
       return;
     }
-    const timer = setTimeout(() => track("Filters Changed", { ...filters, filters_on: Object.keys(filters).length }), 1500);
+    const timer = setTimeout(() => {
+      lastFilters.current = json;
+      track("Filters Changed", { ...set, filters_on: Object.keys(set).length });
+    }, 1500);
     return () => clearTimeout(timer);
   }, [filters]);
   const [bookDialogOpen, setBookDialogOpen] = useState(false);
