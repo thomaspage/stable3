@@ -102,7 +102,9 @@ export const PRICE_RANGE = {
 const STABL3_EMAIL_ADDRESS = "stabl3.rental@gmail.com";
 
 export const EXTERNAL_URLS = {
-  GOOGLE_FORM: "https://docs.google.com/forms/d/e/1FAIpQLSe6ZKmbb9z0S_j6nE81VSZAlw_-kOu_mHEeQn9WnNsGmjrd2w/viewform?usp=sharing&ouid=114527166088011341610",
+  // The plain form link: no "?usp=sharing&ouid=…" (Google adds those when copying a share
+  // link; ouid is the form owner's Google account ID and isn't needed).
+  GOOGLE_FORM: "https://docs.google.com/forms/d/e/1FAIpQLSe6ZKmbb9z0S_j6nE81VSZAlw_-kOu_mHEeQn9WnNsGmjrd2w/viewform",
   EMAIL_ADDRESS: STABL3_EMAIL_ADDRESS,
   EMAIL: `mailto:${STABL3_EMAIL_ADDRESS}`,
   // Formbold endpoint for booking submissions

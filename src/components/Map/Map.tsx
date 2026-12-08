@@ -135,7 +135,8 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
       // Create custom HTML marker element with price
       const el = document.createElement("div");
       el.className = "marker";
-      el.innerHTML = feature.price ? formatCurrency({ amount: feature.price, language }) : "";
+      // Plain text (never HTML), whatever the price field holds.
+      el.textContent = feature.price ? formatCurrency({ amount: feature.price, language }) : "";
 
       elements.push(el);
 

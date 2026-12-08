@@ -91,9 +91,9 @@ export const useGeocodedLocation = (
 // ── Reverse geocoding (coords → human-readable address) ──
 
 export type ReverseResult = {
-  /** First comma segment of the full address, e.g. "31 Rue Garneau" */
+  /** First comma segment of the full address, e.g. "123 Rue Principale" */
   shortAddress: string;
-  /** Full formatted address, e.g. "31 Rue Garneau, Gatineau, QC J8X 1R7, Canada" */
+  /** Full formatted address, e.g. "123 Rue Principale, Gatineau, QC J8X 0A0, Canada" */
   fullAddress: string;
 };
 
