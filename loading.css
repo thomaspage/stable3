@@ -1,7 +1,7 @@
 /*
  * STABL3 loading animation: the house mark, wobbling on its base with the same rhythm as the
  * header's Get Notified bell.
- * Used by the first-load screen (index.html), the React <LogoLoader /> and loading-test.html.
+ * Used by the first-load screen (index.html), the React <LogoLoader /> and loading-devices.html.
  */
 
 .stabl3-loader {
