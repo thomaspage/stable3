@@ -434,36 +434,54 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     };
 
     if (EXTERNAL_URLS.BOOKING_API) {
-      const fetchOptions: RequestInit = {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ subject, ...payload }),
+      // Sent the way Formbold documents it: ordinary form fields (FormData) and
+      // "Accept: application/json". (Sending it as JSON got the request saved by Formbold but
+      // answered with an error, so visitors were wrongly sent to the email fallback.)
+      const formData = new FormData();
+      formData.append("subject", subject);
+      Object.entries(payload).forEach(([key, value]) => formData.append(key, String(value)));
+
+      const onSent = () => {
+        setSubmitted(true);
+        // Sent: the draft is no longer needed. (On the email fallback below it is kept, in
+        // case the email isn't sent.)
+        try {
+          sessionStorage.removeItem(draftKey);
+        } catch {}
+        // Statistics only: no email, names or answers, just the unit and the broad facts.
+        track("Visit Request Sent", {
+          listing_id: id,
+          title: listingTitle,
+          occupants: totalOccupants,
+          move_in_month: `${dateYear}-${String(dateMonth).padStart(2, "0")}`,
+          animals: hasAnimals === "yes",
+        });
       };
 
-      fetch(EXTERNAL_URLS.BOOKING_API, fetchOptions)
-        .then((res) => {
-          if (!res.ok) throw new Error("Failed to submit");
-          setSubmitted(true);
-          // Statistics only: no email, names or answers, just the unit and the broad facts.
-          track("Visit Request Sent", {
-            listing_id: id,
-            title: listingTitle,
-            occupants: totalOccupants,
-            move_in_month: `${dateYear}-${String(dateMonth).padStart(2, "0")}`,
-            animals: hasAnimals === "yes",
-          });
-          // Sent: the draft is no longer needed. (On the email fallback below it is kept, in
-          // case the email isn't sent.)
-          try {
-            sessionStorage.removeItem(draftKey);
-          } catch {}
+      fetch(EXTERNAL_URLS.BOOKING_API, { method: "POST", body: formData, headers: { Accept: "application/json" } })
+        .then(async (res) => {
+          if (!res.ok) {
+            const detail = await res.text().catch(() => "");
+            throw new Error(`HTTP ${res.status} ${detail.slice(0, 200)}`);
+          }
         })
-        .catch(() => {
-          track("Visit Request Failed", { listing_id: id, title: listingTitle, fallback: "email app" });
-          showSnack("warning", "Submission failed — opening your email client instead.");
-          const body = Object.entries(payload).map(([k, v]) => `${k}: ${v}`).join("\n\n");
-          window.location.href = `${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-        });
+        .then(
+          // Kept apart from the request, so nothing that happens after a successful send can
+          // trigger the "failed" email fallback.
+          () => onSent(),
+          (err) => {
+            console.error("Visit request failed:", err);
+            track("Visit Request Failed", {
+              listing_id: id,
+              title: listingTitle,
+              fallback: "email app",
+              error: String((err && err.message) || err).slice(0, 120),
+            });
+            showSnack("warning", "Submission failed — opening your email client instead.");
+            const body = Object.entries(payload).map(([k, v]) => `${k}: ${v}`).join("\n\n");
+            window.location.href = `${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+          }
+        );
     } else {
       const body = Object.entries(payload).map(([k, v]) => `${k}: ${v}`).join("\n\n");
       window.location.href = `${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;

@@ -184,12 +184,22 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       </Section>
 
       <Section title="4. Email previews">
-        <Typography variant="body2" color="text.secondary">
-          To see the “unit available” and “you're on the list” emails built from your current{" "}
-          <code>backend/get-notified/Code.gs</code>, run this in a second terminal:
-        </Typography>
-        <Box component="pre" sx={{ bgcolor: "action.hover", p: 1.5, borderRadius: 1, mt: 1, mb: 0, overflowX: "auto" }}>
-          npm run preview:emails
+        <Box sx={{ py: 1, borderTop: 1, borderColor: "divider" }}>
+          <MuiLink href="/loading-devices.html?source=emails" fontWeight={700}>
+            Emails on phone / tablet / computer
+          </MuiLink>
+          <Typography variant="body2" color="text.secondary">
+            The “unit available”, “shared by a friend” and “you're on the list” emails in phone, tablet and computer
+            frames, light or dark, built from your current <code>backend/get-notified/Code.gs</code> each time you
+            reload (nothing is sent). Shows the subject and preview line the inbox shows, and the plain-text version.
+            Only works here, with <code>npm start</code> running.
+          </Typography>
+        </Box>
+        <Box sx={{ py: 1, borderTop: 1, borderColor: "divider" }}>
+          <Typography variant="body2" color="text.secondary">
+            Without the dev server: <code>npm run preview:emails</code> writes the same emails to files and opens
+            them.
+          </Typography>
         </Box>
       </Section>
 

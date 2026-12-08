@@ -1,0 +1,79 @@
+/**
+ * DEV SERVER ONLY (npm start). Create React App runs this file inside the local dev server;
+ * it is never part of the website's build, so nothing here goes online.
+ *
+ * Email previews for /loading-devices.html → Emails, built from backend/get-notified/Code.gs
+ * on every request (edit Code.gs, refresh, see the change; nothing is sent):
+ *   /__emails/list.json?listing=<id>              subjects, senders and plain text of each email
+ *   /__emails/<key>.html?theme=dark&listing=<id>  one email (key: alert, shared, welcome)
+ * Without ?listing= the newest listing in Contentful is used.
+ *
+ * Changes to this file or to render-emails.js need the dev server restarted.
+ */
+const { loadListing, renderEmails } = require("../backend/get-notified/render-emails");
+
+const LISTING_CACHE_MS = 2 * 60 * 1000;
+const listingCache = new Map(); // listing id ("" = newest) → { at, promise }
+
+function cachedListing(id) {
+  const hit = listingCache.get(id);
+  if (hit && Date.now() - hit.at < LISTING_CACHE_MS) return hit.promise;
+  const promise = loadListing(id || undefined);
+  listingCache.set(id, { at: Date.now(), promise });
+  return promise;
+}
+
+const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * The email the way a mail app opens it: the subject and sender on top (drawn here, in a
+ * mail-app style, not part of the email), then the email itself. Code.gs builds only the
+ * email's content; the mail app supplies the page around it. Links open in a new tab so a
+ * click doesn't replace the email inside its frame.
+ */
+function mailAppPage(email, dark) {
+  const bg = dark ? "#121212" : "#f4f4f4"; // same as the email's outer background
+  const text = dark ? "#e8eaed" : "#202124";
+  const muted = dark ? "#9aa0a6" : "#5f6368";
+  const line = dark ? "#3c4043" : "#dadce0";
+  return (
+    '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<base target="_blank"><style>body{margin:0;background:' + bg + "}" +
+    ".mailapp{font-family:Roboto,Arial,sans-serif;padding:14px 16px 12px;background:" + (dark ? "#1f1f1f" : "#fff") +
+    ";border-bottom:1px solid " + line + "}" +
+    ".mailapp .s{font-size:20px;line-height:1.3;color:" + text + ";margin:0 0 8px}" +
+    ".mailapp .f{font-size:13px;color:" + muted + "}.mailapp .f b{color:" + text + ";font-weight:500}" +
+    "</style></head><body>" +
+    '<div class="mailapp"><p class="s">' + esc(email.subject) + "</p>" +
+    '<div class="f"><b>' + esc(email.name) + "</b> · to you" + (email.replyTo ? " · replies go to " + esc(email.replyTo) : "") +
+    "</div></div>" +
+    (dark ? email.darkHtml : email.html) +
+    "</body></html>"
+  );
+}
+
+module.exports = function setupDevRoutes(app) {
+  app.get("/__emails/list.json", async (req, res) => {
+    try {
+      const { listing, note } = await cachedListing(String(req.query.listing || ""));
+      const emails = renderEmails(listing).map(({ key, label, name, replyTo, subject, preheader, text }) => ({
+        key, label, name, replyTo, subject, preheader, text,
+      }));
+      res.set("Cache-Control", "no-store").json({ listing: { id: listing.sys.id, title: listing.title }, note, emails });
+    } catch (err) {
+      res.status(500).json({ error: String(err && err.message ? err.message : err) });
+    }
+  });
+
+  app.get("/__emails/:key.html", async (req, res) => {
+    try {
+      const { listing } = await cachedListing(String(req.query.listing || ""));
+      const email = renderEmails(listing).find((e) => e.key === req.params.key);
+      if (!email) return res.status(404).send("No email called " + req.params.key);
+      const dark = req.query.theme === "dark";
+      res.set("Cache-Control", "no-store").type("html").send(mailAppPage(email, dark));
+    } catch (err) {
+      res.status(500).type("text").send("Preview failed: " + (err && err.message ? err.message : err));
+    }
+  });
+};

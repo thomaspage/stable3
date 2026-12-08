@@ -22,6 +22,8 @@ Install with `npm install --legacy-peer-deps`.
 - **/loading-devices.html** (also online): the loading screen or the real site in phone, tablet
   and computer frames, upright and sideways, all on one screen. With Mirror on, going to a page,
   scrolling or pressing a button in one frame does the same in all of them.
+  Under `npm start` it also has **Emails**: the Get Notified emails, light or dark, built from
+  `backend/get-notified/Code.gs` on each reload (served by `src/setupProxy.js`, never online).
 
 ## Where things are
 

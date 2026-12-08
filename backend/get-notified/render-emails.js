@@ -1,0 +1,145 @@
+/**
+ * Builds the Get Notified emails from Code.gs on this computer, without sending anything.
+ * Used by `npm run preview:emails` (writes files) and by the dev server's email previews
+ * (src/setupProxy.js, shown in /loading-devices.html → Emails). Code.gs is read fresh on
+ * every call, so an edit shows up on the next refresh.
+ */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+
+function readEnv() {
+  const file = path.join(ROOT, '.env.local');
+  if (!fs.existsSync(file)) return {};
+  return Object.fromEntries(
+    fs.readFileSync(file, 'utf8').split(/\r?\n/)
+      .filter((l) => /^\s*[A-Z0-9_]+\s*=/.test(l))
+      .map((l) => {
+        const i = l.indexOf('=');
+        return [l.slice(0, i).trim(), l.slice(i + 1).trim().replace(/^["']|["']$/g, '')];
+      })
+  );
+}
+
+const SAMPLE_LISTING = {
+  sys: { id: 'sample-listing' },
+  title: 'Sample Unit — 123 Example Street, Unit #1',
+  price: 1650,
+  bedrooms: 2,
+  bathrooms: 1,
+  squareFootage: 950,
+  city: 'Gatineau',
+  rented: false,
+  availableDate: null,
+  shortKeyDescription: 'Bright corner unit, 5 appliances included',
+  imagesCollection: { items: [] },
+};
+
+const LISTING_FIELDS =
+  'sys { id } title price bedrooms bathrooms squareFootage city rented availableDate shortKeyDescription ' +
+  'imagesCollection(limit: 1) { items { url } }';
+
+/** A listing from Contentful (the given one, or the newest), or a sample if that fails. */
+async function loadListing(listingId) {
+  const env = readEnv();
+  const space = env.REACT_APP_CONTENTFUL_SPACE_ID;
+  const token = env.REACT_APP_CONTENTFUL_TOKEN;
+  if (!space || !token) return { listing: SAMPLE_LISTING, note: 'No Contentful keys in .env.local: sample listing.' };
+  const url = `https://graphql.contentful.com/content/v1/spaces/${space}/environments/${env.REACT_APP_CONTENTFUL_ENVIRONMENT || 'master'}`;
+  const query = listingId
+    ? `query($id: String!) { listing(id: $id) { ${LISTING_FIELDS} } }`
+    : `{ listingCollection(limit: 1, order: [sys_publishedAt_DESC]) { items { ${LISTING_FIELDS} } } }`;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ query, variables: listingId ? { id: listingId } : {} }),
+    });
+    const json = await res.json();
+    const listing = listingId ? json.data?.listing : json.data?.listingCollection?.items?.[0];
+    if (listing) return { listing, note: '' };
+    return { listing: SAMPLE_LISTING, note: 'Listing not found in Contentful: sample listing.' };
+  } catch (err) {
+    return { listing: SAMPLE_LISTING, note: `Could not reach Contentful (${err.message}): sample listing.` };
+  }
+}
+
+// Minimal stand-ins for the Google services the email code uses.
+function makeContext(captured) {
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const props = {
+    MAILING_ADDRESS: '[Your mailing address — MAILING_ADDRESS]',
+    WEB_APP_URL: 'https://script.google.com/macros/s/PREVIEW/exec',
+  };
+  return vm.createContext({
+    console,
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperties: () => ({ ...props }),
+        getProperty: (k) => props[k] ?? null,
+        setProperty: (k, v) => { props[k] = v; },
+      }),
+    },
+    MailApp: { getRemainingDailyQuota: () => 100, sendEmail: (msg) => captured.push(msg) },
+    GmailApp: { sendEmail: (to, subject, body, opts) => captured.push({ to, subject, body, ...opts }) },
+    Utilities: {
+      getUuid: () => '00000000-0000-0000-0000-000000000000',
+      formatDate: (d, _tz, pattern) =>
+        pattern === 'MMMM d, yyyy'
+          ? `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
+          : d.toISOString().slice(0, 10),
+    },
+    ScriptApp: { getService: () => ({ getUrl: () => props.WEB_APP_URL }) },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'you@example.com' }) },
+  });
+}
+
+/**
+ * Every email, as { key, label, name, replyTo, subject, preheader, html, darkHtml, text }.
+ * darkHtml is Code.gs's darkPreview_: roughly how a mail app in dark mode shows it.
+ */
+function renderEmails(listing) {
+  listing = { ...listing, rented: false }; // preview it as a just-available unit
+  const captured = [];
+  const ctx = makeContext(captured);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'Code.gs'), 'utf8'), ctx, { filename: 'Code.gs' });
+
+  const subscriber = { Email: 'you@example.com', Token: '00000000-0000-0000-0000-000000000000' };
+  const emails = [
+    { key: 'alert', label: 'Unit available', send: () => ctx.sendListingEmail_(subscriber, listing) },
+    {
+      key: 'shared',
+      label: 'Shared by a friend',
+      send: () => ctx.sendShareEmail_('friend@example.com', subscriber.Token, listing, 'Marie Tremblay',
+        'Saw this and thought of you, it is close to your work!'),
+    },
+    { key: 'welcome', label: 'Welcome (first sign-up)', send: () => ctx.sendWelcomeEmail_(subscriber) },
+  ];
+  return emails.map((e) => {
+    const before = captured.length;
+    e.send();
+    const msg = captured[before];
+    if (!msg) throw new Error(`${e.label}: no email was produced`);
+    const html = msg.htmlBody || '';
+    // The grey preview line the inbox shows after the subject (a hidden div at the top).
+    const hidden = html.match(/<div style="display:none;max-height:0[^>]*>([^<]*?)(?:&#847;|<)/);
+    const preheader = hidden
+      ? hidden[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim()
+      : '';
+    return {
+      key: e.key,
+      label: e.label,
+      name: msg.name || 'STABL3',
+      replyTo: msg.replyTo || '',
+      subject: msg.subject,
+      preheader,
+      html,
+      darkHtml: html && typeof ctx.darkPreview_ === 'function' ? ctx.darkPreview_(html) : html,
+      text: msg.body || '',
+    };
+  });
+}
+
+module.exports = { loadListing, renderEmails };
