@@ -98,27 +98,6 @@ export const ViewInner = styled("div")({
   flexDirection: "column",
 });
 
-/**
- * Phones/tablets only: row above the listings (list or map) with Filters and List/Map on
- * the right, lined up with the cards' right edge. On computers they sit in the header.
- */
-export const ContentToolbar = styled("div")(({ theme }) => ({
-  display: "none",
-  justifyContent: "flex-end",
-  alignItems: "center",
-  gap: 8,
-  flexShrink: 0,
-
-  [theme.breakpoints.down("md")]: {
-    display: "flex",
-    padding: "4px 20px 12px",
-  },
-
-  [theme.breakpoints.down("sm")]: {
-    padding: "4px 16px 12px",
-  },
-}));
-
 export const SidebarButton = styled(IconButton)<{ active?: boolean }>(({ theme, active }) => ({
   // Keep button visible and accessible above content; use fixed positioning on mobile so
   // it sits above system UI (safe area) and scrolling content.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Button,
@@ -21,7 +21,11 @@ import { NotificationsActive, Tune } from "@mui/icons-material";
 import {
   BellButton,
   BelowOptions,
+  CompactRight,
   FilterButton,
+  LOGO_HEIGHT_COMPUTER,
+  LOGO_HEIGHT_TABLET,
+  LOGO_RATIO,
   IconGroup,
   RightColumn,
   HeaderContainer,
@@ -50,13 +54,19 @@ const Header = ({
   filtersActive,
   onBookVisit,
   belowOptions,
+  compactOptions,
 }: {
   /**
-   * Computer screens only: a row under the header buttons (the listings page's Filters and
+   * When the buttons are shown: a row under them (the listings page's Filters and
    * List/Map). The right side then splits the logo's height: buttons on the top 2/3, this
    * row on the bottom 1/3.
    */
   belowOptions?: React.ReactNode;
+  /**
+   * When the burger is shown instead: what goes under the burger (the listings page's
+   * List/Map switch). The logo then grows to the height of the burger + this.
+   */
+  compactOptions?: React.ReactNode;
   setMode?: (mode: PaletteMode) => void;
   view?: "map" | "list";
   handleViewChange?: (
@@ -86,8 +96,48 @@ const Header = ({
   const unitsAvailable = useUnitsAvailable();
   const showContactInsteadOfBook = !listingId && unitsAvailable === false;
 
-  // Bell (Get notified of new units) on the listings page and on a listing's page.
-  const showBell = /^\/listings(\/[^/]+)?\/?$/.test(location.pathname);
+  // Bell (Get notified of new units) on the listings page, a listing's page and its
+  // Book a visit page.
+  const showBell = /^\/listings(\/[^/]+(\/book)?)?\/?$/.test(location.pathname);
+  // Recorded with each sign-up: header-bell, header-bell-listing, header-bell-booking (same for header-menu).
+  const sourceSuffix = isBookingPage ? "-booking" : listingId ? "-listing" : "";
+
+  // Buttons or burger: the buttons are shown whenever they fit next to the logo (computers
+  // and roomy tablets); otherwise the burger. Decided by measuring, so it adapts to every
+  // screen width and to each page's buttons. The first guess (before measuring) uses the
+  // usual tablet/computer boundary, so there's no flash on load.
+  const containerRef = useRef<HTMLDivElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
+  const [collapsed, setCollapsed] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < theme.breakpoints.values.md
+  );
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const right = rightRef.current;
+    if (!container || !right) return;
+    const check = () => {
+      const style = getComputedStyle(container);
+      const available = container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      // Logo as it is shown next to the buttons, with its 16 px side margin.
+      const logoHeight = window.innerWidth >= theme.breakpoints.values.md ? LOGO_HEIGHT_COMPUTER : LOGO_HEIGHT_TABLET;
+      // right.offsetWidth: the buttons at their natural width; + its 16 px right margin and
+      // a little slack so the buttons never touch the logo.
+      const needed = logoHeight * LOGO_RATIO + 16 + right.offsetWidth + 16 + 8;
+      setCollapsed(needed > available);
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(container);
+    observer.observe(right);
+    return () => observer.disconnect();
+  }, [theme.breakpoints.values.md]);
+
+  // Close the burger menu if the screen grows enough to show the buttons.
+  useLayoutEffect(() => {
+    if (!collapsed) setMobileMenuOpen(false);
+  }, [collapsed]);
+
+  const tallLogo = collapsed && !!compactOptions;
 
   const bookOrContactButton = (sx: object, onAfterClick?: () => void) =>
     showContactInsteadOfBook ? (
@@ -121,23 +171,33 @@ const Header = ({
     );
 
   return (
-    <HeaderContainer alignWithContainer={alignWithContainer}>
-      <Link to="/listings" style={{ display: 'inline-flex', alignItems: 'center' }} onClick={(e) => { handleViewChange?.(e as any, 'list'); }}>
-        <Logo src={logo} className="header-logo" alt="Gestion STABL3 Management" />
+    <HeaderContainer ref={containerRef} alignWithContainer={alignWithContainer}>
+      <Link
+        to="/listings"
+        className={tallLogo ? "header-logo-link tall" : "header-logo-link"}
+        style={{ display: 'inline-flex', alignItems: 'center' }}
+        onClick={(e) => { handleViewChange?.(e as any, 'list'); }}
+      >
+        <Logo src={logo} className={tallLogo ? "header-logo tall" : "header-logo"} alt="Gestion STABL3 Management" />
       </Link>
-      
-      {/* Desktop Options (+ optional row under them, e.g. Filters and List/Map) */}
-      <RightColumn className="header-right">
-      <HeaderOptions style={belowOptions ? { flex: "2 1 0", padding: "0 0 0 20px" } : undefined}>
+
+      {/* Buttons (+ optional row under them, e.g. Filters and List/Map). Still in the page
+          but hidden while the burger is shown, so it can be measured. */}
+      <RightColumn
+        ref={rightRef}
+        className={["header-right", belowOptions && "with-below", collapsed && "measuring"].filter(Boolean).join(" ")}
+        aria-hidden={collapsed || undefined}
+      >
+      <HeaderOptions className="header-options">
         {!isBookingPage &&
           bookOrContactButton({ minHeight: 48, padding: "10px 24px", fontSize: "1rem", textTransform: 'uppercase' })}
 
-        <ApplyButton />
+        <ApplyButton label={isBookingPage ? "APPLY DIRECTLY" : undefined} />
 
         <IconGroup>
         {showBell && (
           <GetNotifiedButton
-            source={listingId ? "header-bell-listing" : "header-bell"}
+            source={`header-bell${sourceSuffix}`}
             renderButton={(open) => (
               <Tooltip title="Get notified of new units">
                 <BellButton size="large" color="inherit" onClick={open} aria-label="Get notified of new units">
@@ -181,16 +241,23 @@ const Header = ({
         )}
         </IconGroup>
       </HeaderOptions>
-      {belowOptions && <BelowOptions>{belowOptions}</BelowOptions>}
+      {belowOptions && <BelowOptions className="header-below">{belowOptions}</BelowOptions>}
       </RightColumn>
 
-      {/* Mobile Hamburger Menu */}
-      <MobileMenuButton
-        color="inherit"
-        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-      >
-        {mobileMenuOpen ? <CloseIcon /> : <MenuIcon />}
-      </MobileMenuButton>
+      {/* Burger (when the buttons don't fit), with the view switch under it if given. */}
+      {collapsed && (
+        <CompactRight className={compactOptions ? "with-options" : undefined}>
+          <MobileMenuButton
+            className="header-burger"
+            color="inherit"
+            aria-label="Menu"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+          >
+            {mobileMenuOpen ? <CloseIcon /> : <MenuIcon />}
+          </MobileMenuButton>
+          {compactOptions}
+        </CompactRight>
+      )}
 
       <Drawer
         anchor="right"
@@ -211,11 +278,11 @@ const Header = ({
               () => setMobileMenuOpen(false)
             )}
 
-          <ApplyButton />
+          <ApplyButton label={isBookingPage ? "APPLY DIRECTLY" : undefined} />
 
           {showBell && (
             <GetNotifiedButton
-              source={listingId ? "header-menu-listing" : "header-menu"}
+              source={`header-menu${sourceSuffix}`}
               variant="outlined"
               color="primary"
               size="large"

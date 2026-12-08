@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Loading screen on phone / tablet / computer | STABL3</title>
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <!--
+      Shows the loading screen inside phone, tablet and computer-sized frames, so every screen size
+      can be checked from a computer. Each frame is its own small browser window, so the page inside
+      picks the same logo size a real phone (80 px), tablet (110 px) or computer (140 px) would.
+    -->
+    <style>
+      :root { --orange: #d4842f; --bg: #f3f3f3; --text: #333; --muted: #888; --bezel: #222; }
+      html.dark { --bg: #1b1b1b; --text: #eee; --muted: #999; --bezel: #000; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
+      header { padding: 16px 20px 8px; text-align: center; }
+      h1 { margin: 0 0 4px; font-size: 20px; }
+      header p { margin: 0; font-size: 13px; color: var(--muted); }
+      .bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+      .group { display: inline-flex; border: 1px solid var(--orange); border-radius: 999px; overflow: hidden; }
+      .group button, .solo {
+        font: inherit; font-size: 14px; padding: 7px 14px; cursor: pointer; border: 0;
+        background: transparent; color: var(--orange);
+      }
+      .group button + button { border-left: 1px solid var(--orange); }
+      .group button.on { background: var(--orange); color: #fff; }
+      .solo { border: 1px solid var(--orange); border-radius: 999px; }
+      .solo:hover, .group button:not(.on):hover { background: rgba(212, 132, 47, 0.12); }
+      #stage { display: flex; gap: 28px; justify-content: center; align-items: flex-start; flex-wrap: wrap; padding: 16px 20px 32px; }
+      .device { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      .device .label { font-size: 13px; color: var(--muted); }
+      .frame { background: var(--bezel); padding: 10px; border-radius: 28px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
+      .frame.computer { border-radius: 10px; padding: 8px; }
+      .screen { overflow: hidden; border-radius: 20px; background: #fff; position: relative; }
+      .frame.computer .screen { border-radius: 4px; }
+      .screen iframe { border: 0; transform-origin: 0 0; position: absolute; top: 0; left: 0; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Loading screen on every screen size</h1>
+      <p>Each frame behaves like the real device, so the logo is the size a visitor would see. Frames are shrunk to fit your screen.</p>
+      <div class="bar">
+        <div class="group" id="devices">
+          <button type="button" data-d="phone" class="on">Phone</button>
+          <button type="button" data-d="tablet">Tablet</button>
+          <button type="button" data-d="computer">Computer</button>
+          <button type="button" data-d="all">All three</button>
+        </div>
+        <div class="group" id="source">
+          <button type="button" data-s="loader" class="on">Loading screen</button>
+          <button type="button" data-s="site">Real site</button>
+        </div>
+        <div class="group" id="theme">
+          <button type="button" data-t="light" class="on">Light</button>
+          <button type="button" data-t="dark">Dark</button>
+        </div>
+        <button type="button" class="solo" id="replay">Replay</button>
+      </div>
+    </header>
+    <div id="stage"></div>
+
+    <script>
+      // Sizes in CSS pixels, the way each device reports its screen to a web page.
+      var DEVICES = {
+        phone: { name: "Phone", w: 390, h: 844, note: "390 × 844 · logo 80 px" },
+        tablet: { name: "Tablet", w: 820, h: 1180, note: "820 × 1180 · logo 110 px" },
+        computer: { name: "Computer", w: 1440, h: 900, note: "1440 × 900 · logo 140 px" },
+      };
+      var state = { device: "phone", source: "loader", theme: "light" };
+
+      function pick(groupId, attr, key) {
+        var group = document.getElementById(groupId);
+        group.addEventListener("click", function (e) {
+          var b = e.target.closest("button");
+          if (!b) return;
+          state[key] = b.getAttribute(attr);
+          Array.prototype.forEach.call(group.children, function (c) { c.classList.toggle("on", c === b); });
+          if (key === "theme") document.documentElement.classList.toggle("dark", state.theme === "dark");
+          render();
+        });
+      }
+      pick("devices", "data-d", "device");
+      pick("source", "data-s", "source");
+      pick("theme", "data-t", "theme");
+      document.getElementById("replay").onclick = render;
+      window.addEventListener("resize", function () { clearTimeout(window.__r); window.__r = setTimeout(render, 150); });
+
+      // The loading screen exactly as index.html shows it, with the same styles (loading.css).
+      function loaderPage() {
+        return (
+          '<!DOCTYPE html><html class="' + (state.theme === "dark" ? "stabl3-dark" : "") + '"><head>' +
+          '<meta name="viewport" content="width=device-width, initial-scale=1" />' +
+          '<link rel="stylesheet" href="/loading.css" /><style>body{margin:0}</style></head><body>' +
+          '<div class="stabl3-boot stabl3-loader" role="status" aria-label="Loading">' +
+          '<img src="/email/stabl3-mark.png" alt="" /></div></body></html>'
+        );
+      }
+
+      // Phones and tablets have scrollbars that float over the page and take no room; hide the
+      // computer's scrollbar inside those frames so the layout matches what visitors see.
+      function phoneLikeScrollbars(iframe) {
+        try {
+          var style = iframe.contentDocument.createElement("style");
+          style.textContent = "*{scrollbar-width:none}*::-webkit-scrollbar{display:none}";
+          iframe.contentDocument.head.appendChild(style);
+        } catch (e) {}
+      }
+
+      function loadFrame(iframe, key) {
+        if (state.source === "site") {
+          // The real site remembers light/dark in localStorage ("mode"), shared with these frames.
+          localStorage.setItem("mode", state.theme);
+          if (key !== "computer") iframe.addEventListener("load", function () { phoneLikeScrollbars(iframe); });
+          iframe.src = "/listings?replay=" + Date.now();
+        } else {
+          iframe.srcdoc = loaderPage();
+        }
+      }
+
+      function render() {
+        var stage = document.getElementById("stage");
+        stage.innerHTML = "";
+        var keys = state.device === "all" ? ["phone", "tablet", "computer"] : [state.device];
+        var gap = 28, chrome = 24;
+        var availW = (stage.clientWidth - 40 - gap * (keys.length - 1)) / keys.length;
+        var availH = window.innerHeight - stage.getBoundingClientRect().top - 70;
+        keys.forEach(function (k) {
+          var d = DEVICES[k];
+          var scale = Math.min(1, (availW - chrome) / d.w, (availH - chrome) / d.h);
+          var wrap = document.createElement("div");
+          wrap.className = "device";
+          var frame = document.createElement("div");
+          frame.className = "frame " + k;
+          var screen = document.createElement("div");
+          screen.className = "screen";
+          screen.style.width = Math.round(d.w * scale) + "px";
+          screen.style.height = Math.round(d.h * scale) + "px";
+          var iframe = document.createElement("iframe");
+          iframe.title = d.name + " preview";
+          iframe.width = d.w;
+          iframe.height = d.h;
+          iframe.style.transform = "scale(" + scale + ")";
+          loadFrame(iframe, k);
+          screen.appendChild(iframe);
+          frame.appendChild(screen);
+          var label = document.createElement("div");
+          label.className = "label";
+          label.textContent = d.name + " · " + d.note + (scale < 1 ? " · shown at " + Math.round(scale * 100) + "%" : "");
+          wrap.appendChild(frame);
+          wrap.appendChild(label);
+          stage.appendChild(wrap);
+        });
+      }
+
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.querySelector('#theme [data-t="dark"]').click();
+      } else {
+        render();
+      }
+    </script>
+  </body>
+</html>

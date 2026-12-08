@@ -162,7 +162,26 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         </Box>
       </Section>
 
-      <Section title="3. Email previews">
+      <Section title="3. Loading screen">
+        {[
+          {
+            label: "Phone / tablet / computer",
+            href: "/loading-devices.html",
+            note: "The loading screen inside device-sized frames, so you can check every screen size from your computer. “Real site” replays the actual page load in the frame.",
+          },
+        ].map((p) => (
+          <Box key={p.href} sx={{ py: 1, borderTop: 1, borderColor: "divider" }}>
+            <MuiLink href={p.href} fontWeight={700}>
+              {p.label}
+            </MuiLink>
+            <Typography variant="body2" color="text.secondary">
+              {p.note}
+            </Typography>
+          </Box>
+        ))}
+      </Section>
+
+      <Section title="4. Email previews">
         <Typography variant="body2" color="text.secondary">
           To see the “unit available” and “you're on the list” emails built from your current{" "}
           <code>backend/get-notified/Code.gs</code>, run this in a second terminal:

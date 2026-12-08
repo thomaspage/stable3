@@ -64,6 +64,9 @@ export const TileContent = styled("div")({
   padding: "10px 10px 15px 10px",
 })
 
+/** Date / Rented label on portrait tablets (600–899 px wide), where cards are full width. */
+const BIG_BADGE = { top: 14, left: 14, padding: "5px 14px", borderRadius: 4, fontSize: "1.2rem" };
+
 export const AvailabilityBadge = styled(Typography).attrs({variant: "caption"})(({theme}) => ({
   position: "absolute",
   zIndex: 10,
@@ -75,6 +78,8 @@ export const AvailabilityBadge = styled(Typography).attrs({variant: "caption"})(
   backgroundColor: theme.palette.primary.main,
   color: theme.palette.primary.contrastText,
   pointerEvents: "none",
+  // Portrait tablets: cards are full width, so a bigger label to match the big photo.
+  [theme.breakpoints.between("sm", "md")]: BIG_BADGE,
 }))
 export const RentedBadge = styled(Typography).attrs({variant: "caption"})(({theme}) => ({
   position: "absolute",
@@ -87,4 +92,5 @@ export const RentedBadge = styled(Typography).attrs({variant: "caption"})(({them
   backgroundColor: theme.palette.error.main,
   color: theme.palette.error.contrastText,
   pointerEvents: "none",
+  [theme.breakpoints.between("sm", "md")]: BIG_BADGE,
 }))

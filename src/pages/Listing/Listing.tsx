@@ -21,6 +21,8 @@ import {
   Link as StyledLink,
   PaletteMode,
   Container,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -44,7 +46,7 @@ import {
   TitleWithMap,
 } from "./Listing.styles";
 import Header from "components/Header";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import ImageCarousel from "components/ImageCarousel";
 import Map from "components/Map";
 import { EXTERNAL_URLS } from "../../constants";
@@ -53,6 +55,13 @@ import LogoLoader from "components/LogoLoader";
 import ShareButton from "components/ShareButton";
 import type { ShareIntent } from "components/ShareButton/ShareButton";
 import { useGeocodedLocation, useReverseGeocodedAddress } from "../../geocode";
+
+/** Back to Listings row (tablets/computers): space above the photos, and the band added
+ *  above and below the buttons while the row sticks to the top. */
+const ROW_GAP_TO_PHOTOS = 8;
+const STUCK_PAD = 4;
+/** Phones: how far the row is pulled up toward the logo. */
+const PHONE_ROW_PULL = 6;
 
 // Short display labels for each Contentful amenity value.
 // Grouped to match the three UI sections in render order.
@@ -419,6 +428,32 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const [startIndex, setStartIndex] = useState<number | null>(null);
   const [videoOpen, setVideoOpen] = useState(false);
 
+  // Phones: Share is a round button floating at the bottom right (like the listings page's
+  // Filters button) instead of sitting in the top row and under the actions.
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
+
+  // The Back to Listings row sticks to the top while scrolling. Once it has left its place
+  // (the 1 px marker above it is out of view) it gets a solid background and a soft shadow,
+  // so it stays readable over the photos.
+  const [rowStuck, setRowStuck] = useState(false);
+  const stickObserver = useRef<IntersectionObserver | null>(null);
+  const stickMarkerRef = useCallback(
+    (marker: HTMLDivElement | null) => {
+      stickObserver.current?.disconnect();
+      stickObserver.current = null;
+      if (!marker) return;
+      // Tablets/computers: the row is pulled 8 px up and sticks 4 px from the top, so it
+      // sticks once the marker is 12 px from the top. Phones: pulled 6 px up, sticks at the top.
+      const offset = isPhone ? PHONE_ROW_PULL : STUCK_PAD + 8;
+      stickObserver.current = new IntersectionObserver(([entry]) => setRowStuck(!entry.isIntersecting), {
+        rootMargin: `-${offset}px 0px 0px 0px`,
+      });
+      stickObserver.current.observe(marker);
+    },
+    [isPhone]
+  );
+
   const { data, loading } = useQuery(LISTING_QUERY, {
     variables: {
       id,
@@ -501,32 +536,95 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     <ListingContainer>
       <Header setMode={setMode} alignWithContainer />
 
-      {/* Back to Listings on the left, Share icon on the right (above the photos' right edge). */}
-      {/* px: 8 px in from the photos' edges, matching the header's logo and buttons above. */}
-      <Box sx={{ position: "sticky", top: 0, zIndex: 2, display: "flex", alignItems: "center", justifyContent: "space-between", px: { md: "8px" } }}>
+      {/* Back to Listings on the left, Share on the right (above the photos' right edge;
+          on phones Share floats at the bottom right instead). */}
+      <div ref={stickMarkerRef} aria-hidden="true" style={{ height: 1, marginBottom: -1 }} />
+      <Box
+        sx={(t) => ({
+          position: "sticky",
+          top: 0,
+          zIndex: 3,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          // Exactly as wide as the photos. Buttons sit 8 px in on computers, matching the
+          // header above.
+          px: { md: "8px" },
+          // Phones: snug under the logo.
+          mt: `-${PHONE_ROW_PULL}px`,
+          bgcolor: "background.default",
+          // Plain page-coloured band while it sticks (no shadow), so it blends in.
+          // While it sticks (tablets/computers): a few pixels of band above and below the
+          // buttons, so the Share outline doesn't sit on the band's edge. Phones have no
+          // Share here, so no extra band.
+          "&::before": {
+            content: '""',
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: { xs: 0, sm: -STUCK_PAD },
+            bottom: { xs: 0, sm: -STUCK_PAD },
+            zIndex: -1,
+            bgcolor: "background.default",
+            display: rowStuck ? "block" : "none",
+          },
+          [t.breakpoints.up("sm")]: {
+            // At rest: snug under the header and close to the photos.
+            mt: "-8px",
+            mb: `${ROW_GAP_TO_PHOTOS}px`,
+            top: `${STUCK_PAD}px`,
+          },
+        })}
+      >
         <Button
           onClick={() => {
             // Ensure listings open in list view when returning from a single listing
             localStorage.setItem('listingsView', 'list');
             navigate("/listings");
           }}
-          startIcon={<NavigateBefore sx={{ fontSize: 28 }} />}
+          startIcon={<NavigateBefore sx={{ fontSize: { xs: 24, sm: 28 } }} />}
           // Pulled left so the arrow lines up with the photos' left edge, the same way the
-          // Share button lines up with their right edge.
-          sx={{ fontSize: '1rem', textTransform: 'none', ml: '-12px' }}
+          // Share button lines up with their right edge. A bit smaller on phones.
+          sx={{ fontSize: { xs: "0.875rem", sm: "1rem" }, textTransform: 'none', ml: '-12px' }}
         >
           Back to Listings
         </Button>
-        <ShareButton
-          label="Share"
-          variant="outlined"
-          // Outlined "Share" button, so it stands out: we want visitors to share a lot.
-          sx={{ textTransform: "none", fontWeight: 700, fontSize: "1rem", px: 2, "& .MuiSvgIcon-root": { fontSize: 22 } }}
-          url={shareUrl}
-          listingId={id}
-          title={data.listing.title}
-          text={shareText}
-        />
+        {isPhone ? (
+          // Phones: round Share button floating at the bottom right, within thumb reach,
+          // like the Filters button on the listings page.
+          <ShareButton
+            iconOnly
+            size="large"
+            url={shareUrl}
+            listingId={id}
+            title={data.listing.title}
+            text={shareText}
+            openOnLoad={shareOnLoad}
+            sx={{
+              position: "fixed",
+              right: 16,
+              bottom: "calc(16px + env(safe-area-inset-bottom, 0px))",
+              zIndex: (t) => t.zIndex.speedDial,
+              bgcolor: "background.default",
+              boxShadow: 5,
+              "&:hover": { bgcolor: "background.default" },
+              // The share icon has two dots on the right and one on the left, so it looks
+              // right-heavy when centred exactly; nudged left so it looks centred.
+              "& .MuiSvgIcon-root": { fontSize: 32, transform: "translateX(-2px)" },
+            }}
+          />
+        ) : (
+          <ShareButton
+            label="Share"
+            variant="outlined"
+            // Outlined "Share" button, so it stands out: we want visitors to share a lot.
+            sx={{ textTransform: "none", fontWeight: 700, fontSize: "1rem", px: 2, "& .MuiSvgIcon-root": { fontSize: 22 } }}
+            url={shareUrl}
+            listingId={id}
+            title={data.listing.title}
+            text={shareText}
+          />
+        )}
       </Box>
 
       {videoId && images.length >= 1 ? (
@@ -991,19 +1089,24 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           APPLY DIRECTLY
         </Button>
 
-        {/* Quieter row: Share and Contact us as text links. */}
+        {/* Quieter row: Share and Contact us as text links (phones: Contact us only, since
+            Share floats at the bottom right). */}
         <Box sx={{ flexBasis: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 1 }}>
-          <ShareButton
-            variant="text"
-            label="Share"
-            url={shareUrl}
-            listingId={id}
-            title={data.listing.title}
-            text={shareText}
-            openOnLoad={shareOnLoad}
-            sx={{ fontWeight: 700, textTransform: "none", fontSize: "1rem" }}
-          />
-          <Typography color="text.disabled" aria-hidden="true">·</Typography>
+          {!isPhone && (
+            <>
+              <ShareButton
+                variant="text"
+                label="Share"
+                url={shareUrl}
+                listingId={id}
+                title={data.listing.title}
+                text={shareText}
+                openOnLoad={shareOnLoad}
+                sx={{ fontWeight: 700, textTransform: "none", fontSize: "1rem" }}
+              />
+              <Typography color="text.disabled" aria-hidden="true">·</Typography>
+            </>
+          )}
           <Button
             variant="text"
             startIcon={<MailOutline />}

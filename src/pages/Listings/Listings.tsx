@@ -17,7 +17,6 @@ import {
 import ListIcon from "@mui/icons-material/List";
 import MapIcon from "@mui/icons-material/Map";
 import {
-  ContentToolbar,
   FiltersContainer,
   ListingsContainer,
   MapContainer,
@@ -413,17 +412,55 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     </>
   );
 
+  // When the header shows the burger (phones, narrow tablets): List / Map under the burger,
+  // icon over word to stay narrow so the logo can grow. Filters is then the round button
+  // at the bottom right only.
+  const compactViewControls = (
+    <ToggleButtonGroup
+      size="small"
+      value={view}
+      exclusive
+      onChange={handleViewChange}
+      sx={{
+        "& .MuiToggleButton-root": {
+          flexDirection: "column",
+          gap: "2px",
+          minWidth: 48,
+          px: 1,
+          py: "4px",
+          lineHeight: 1,
+          fontSize: 11,
+          fontWeight: 700,
+          textTransform: "none",
+        },
+      }}
+    >
+      <ToggleButton value="list" aria-label="List view">
+        <ListIcon fontSize="small" />
+        List
+      </ToggleButton>
+      <ToggleButton value="map" aria-label="Map view">
+        <MapIcon fontSize="small" />
+        Map
+      </ToggleButton>
+    </ToggleButtonGroup>
+  );
+
   return (
     <ListingsContainer>
       {firstLoad && <LogoLoader fullScreen />}
-      {/* Filters and List/Map: in the header's bottom third on computers, in a toolbar
-          above the listings on phones/tablets. */}
-      <Header setMode={setMode} onBookVisit={() => setBookDialogOpen(true)} belowOptions={viewControls} />
+      {/* Filters and List/Map: in the header's bottom third when its buttons are shown;
+          List/Map under the burger otherwise. */}
+      <Header
+        setMode={setMode}
+        onBookVisit={() => setBookDialogOpen(true)}
+        belowOptions={viewControls}
+        compactOptions={compactViewControls}
+      />
 
       <ViewContainer>
         <View ref={viewRef} $sidebarOpen={isSidebarOpen}>
           <ViewInner>
-            <ContentToolbar>{viewControls}</ContentToolbar>
             {view === "map" && (
   <MapContainer>
     {loading ? (

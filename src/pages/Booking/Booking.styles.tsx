@@ -2,7 +2,8 @@ import { Container } from "@mui/material";
 import { styled } from "styled-components";
 
 export const BookingContainer = styled(Container)(({ theme }) => ({
-  paddingTop: 16,
+  // No top padding: the header sits exactly where it does on the unit's page.
+  paddingTop: 0,
   paddingBottom: 48,
 }));
 

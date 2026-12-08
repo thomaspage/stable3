@@ -121,6 +121,21 @@ a {
   background: transparent;
 }
 
+/*
+ * Computer window narrowed to phone/tablet width (or the phone/tablet preview frames):
+ * no scrollbar, like on a real phone or tablet, where it floats over the page and takes no
+ * room. Keeps the header lined up with the cards' right edge. Scrolling still works with
+ * the mouse wheel or touchpad. Real phones and tablets (touch) are not affected.
+ */
+@media (max-width: 899.95px) and (hover: hover) and (pointer: fine) {
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Dark mode scrollbar - slightly lighter for visibility */
 @media (prefers-color-scheme: dark) {
   * {

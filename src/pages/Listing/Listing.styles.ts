@@ -21,6 +21,8 @@ export const ImageCarouselModal = styled(Modal)(({ theme }) => ({
 export const StyledImageList = styled(ImageList)(({ theme }) => ({
   borderRadius: 12,
   overflow: "hidden",
+  // The space above comes from the Back to Listings row (same for every photo layout).
+  marginTop: 0,
   [theme.breakpoints.down("sm")]: { display: "none" },
 }));
 

@@ -1,6 +1,6 @@
 import Header from "components/Header";
 import { useTranslation } from "react-i18next";
-import { useState, useMemo, FormEvent } from "react";
+import { useState, useMemo, useEffect, FormEvent } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -131,24 +131,36 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     "Mother", "Father", "Brother", "Sister", "Cousin", "Other",
   ];
 
-  const [email, setEmail] = useState("");
+  // Draft of this form, kept in the browser tab (sessionStorage) while it's being filled in,
+  // so nothing is lost on a reload or a Back press. Cleared once the request is sent, and
+  // gone when the tab is closed (nothing personal stays on a shared computer).
+  const draftKey = `stabl3:bookingDraft:${id}`;
+  const [draft] = useState<Record<string, any>>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(draftKey) || "{}") || {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [email, setEmail] = useState<string>(draft.email ?? "");
   const [emailTouched, setEmailTouched] = useState(false);
   const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
   const emailInvalid = emailTouched && !isValidEmail(email);
 
   const [occupantCounts, setOccupantCounts] = useState<Record<string, number>>(
-    occupantTypesList.reduce((acc, cur) => ({ ...acc, [cur]: 0 }), {})
+    () => draft.occupantCounts ?? occupantTypesList.reduce((acc, cur) => ({ ...acc, [cur]: 0 }), {})
   );
-  const [occupantOtherText, setOccupantOtherText] = useState("");
+  const [occupantOtherText, setOccupantOtherText] = useState<string>(draft.occupantOtherText ?? "");
 
   // Date stepper — initialise to today so arrows feel immediate
   const today = new Date();
   // Date steppers start empty (null) so the user is forced to interact with the
   // arrows. The first arrow click on each field initialises it to today's value
   // for that field; subsequent clicks increment / decrement normally.
-  const [dateDay, setDateDay] = useState<number | null>(null);
-  const [dateMonth, setDateMonth] = useState<number | null>(null);
-  const [dateYear, setDateYear] = useState<number | null>(null);
+  const [dateDay, setDateDay] = useState<number | null>(draft.dateDay ?? null);
+  const [dateMonth, setDateMonth] = useState<number | null>(draft.dateMonth ?? null);
+  const [dateYear, setDateYear] = useState<number | null>(draft.dateYear ?? null);
 
   const allDateSet = dateDay !== null && dateMonth !== null && dateYear !== null;
   const maxDay = new Date(
@@ -157,22 +169,39 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     0,
   ).getDate();
 
-  const [reasonForMove, setReasonForMove] = useState("");
+  const [reasonForMove, setReasonForMove] = useState<string>(draft.reasonForMove ?? "");
 
   // Always start with two lease-holder rows
-  const [leaseHolders, setLeaseHolders] = useState<LeaseHolder[]>([
-    { ...EMPTY_LEASE_HOLDER },
-    { ...EMPTY_LEASE_HOLDER },
+  const [leaseHolders, setLeaseHolders] = useState<LeaseHolder[]>(
+    () => draft.leaseHolders ?? [{ ...EMPTY_LEASE_HOLDER }, { ...EMPTY_LEASE_HOLDER }]
+  );
+
+  const [hasAnimals, setHasAnimals] = useState<string>(draft.hasAnimals ?? ""); // "" forces the user to pick yes/no
+  const [dogCount, setDogCount] = useState<number>(draft.dogCount ?? 0);
+  const [catCount, setCatCount] = useState<number>(draft.catCount ?? 0);
+  const [otherAnimalCount, setOtherAnimalCount] = useState<number>(draft.otherAnimalCount ?? 0);
+  const [otherAnimalText, setOtherAnimalText] = useState<string>(draft.otherAnimalText ?? "");
+
+  const [smokerAny, setSmokerAny] = useState<string>(draft.smokerAny ?? ""); // "" forces the user to pick yes/no
+  const [additional, setAdditional] = useState<string>(draft.additional ?? "");
+
+  // Save the draft on every change.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          email, occupantCounts, occupantOtherText, dateDay, dateMonth, dateYear, reasonForMove,
+          leaseHolders, hasAnimals, dogCount, catCount, otherAnimalCount, otherAnimalText, smokerAny, additional,
+        })
+      );
+    } catch {
+      // Storage full or blocked (private mode): the form still works, just without a draft.
+    }
+  }, [
+    draftKey, email, occupantCounts, occupantOtherText, dateDay, dateMonth, dateYear, reasonForMove,
+    leaseHolders, hasAnimals, dogCount, catCount, otherAnimalCount, otherAnimalText, smokerAny, additional,
   ]);
-
-  const [hasAnimals, setHasAnimals] = useState(""); // "" forces the user to pick yes/no
-  const [dogCount, setDogCount] = useState(0);
-  const [catCount, setCatCount] = useState(0);
-  const [otherAnimalCount, setOtherAnimalCount] = useState(0);
-  const [otherAnimalText, setOtherAnimalText] = useState("");
-
-  const [smokerAny, setSmokerAny] = useState(""); // "" forces the user to pick yes/no
-  const [additional, setAdditional] = useState("");
 
   const { data: listingData } = useQuery(LISTING_QUERY, {
     variables: { id, locale: language },
@@ -413,6 +442,11 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         .then((res) => {
           if (!res.ok) throw new Error("Failed to submit");
           setSubmitted(true);
+          // Sent: the draft is no longer needed. (On the email fallback below it is kept, in
+          // case the email isn't sent.)
+          try {
+            sessionStorage.removeItem(draftKey);
+          } catch {}
         })
         .catch(() => {
           showSnack("warning", "Submission failed — opening your email client instead.");
@@ -429,16 +463,30 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     <BookingContainer maxWidth="md">
       <Header setMode={setMode} alignWithContainer />
 
-      <Button
-        style={{ position: "sticky", top: 0, zIndex: 2, marginBottom: 8 }}
-        onClick={() => { if (id) navigate(`/listings/${id}`); else navigate("/listings"); }}
-        startIcon={<NavigateBefore sx={{ fontSize: 28 }} />}
-        sx={{ fontSize: "1rem", textTransform: "none" }}
+      {/* Same place as Back to Listings on a unit's page: arrow on the content's left edge,
+          snug under the header; the title follows close under it. */}
+      {/* Sticks to the top while scrolling, on a page-coloured band so the form doesn't show
+          through it (same as on the unit's page). */}
+      <Box
+        sx={{
+          position: "sticky",
+          top: 0,
+          zIndex: 2,
+          display: "flex",
+          bgcolor: "background.default",
+          mt: { xs: "-6px", sm: "-8px" },
+        }}
       >
-        Back to Listing
-      </Button>
+        <Button
+          onClick={() => { if (id) navigate(`/listings/${id}`); else navigate("/listings"); }}
+          startIcon={<NavigateBefore sx={{ fontSize: { xs: 24, sm: 28 } }} />}
+          sx={{ fontSize: { xs: "0.875rem", sm: "1rem" }, textTransform: "none", ml: "-12px" }}
+        >
+          Back to Listing
+        </Button>
+      </Box>
 
-      <Typography variant="h4" style={{ margin: "8px 0 16px 0" }}>
+      <Typography variant="h4" sx={{ m: "0 0 16px", textAlign: "center" }}>
         Submit a Visit Request
       </Typography>
 

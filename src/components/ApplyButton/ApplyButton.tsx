@@ -5,9 +5,11 @@ import { EXTERNAL_URLS } from "../../constants";
 
 
 /**
- * Apply button component that links to the Google Form application
+ * Apply button component that links to the Google Form application (opens in a new tab).
+ * label: e.g. "APPLY DIRECTLY" on the Book a visit page, so it isn't mistaken for the
+ * button that sends the visit request.
  */
-const ApplyButton = () => {
+const ApplyButton = ({ label }: { label?: string }) => {
   const { t } = useTranslation();
 
   return (
@@ -21,7 +23,7 @@ const ApplyButton = () => {
           textTransform: 'uppercase'
         }}
       >
-        {(t("APPLY") as string).toUpperCase()}
+        {label ?? (t("APPLY") as string).toUpperCase()}
         </Button>
     </ApplyButtonContainer>
   );
