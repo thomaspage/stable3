@@ -64,8 +64,11 @@ export const TileContent = styled("div")({
   padding: "10px 10px 15px 10px",
 })
 
-/** Date / Rented label on portrait tablets (600–899 px wide), where cards are full width. */
-const BIG_BADGE = { top: 14, left: 14, padding: "5px 14px", borderRadius: 4, fontSize: "1.2rem" };
+/** Date / Rented label on upright tablets (600–899 px wide), where cards are full width.
+ *  (Not on phones held sideways, which show two smaller cards per row.) */
+const BIG_BADGE = {
+  "@media (orientation: portrait)": { top: 14, left: 14, padding: "5px 14px", borderRadius: 4, fontSize: "1.2rem" },
+};
 
 export const AvailabilityBadge = styled(Typography).attrs({variant: "caption"})(({theme}) => ({
   position: "absolute",

@@ -1,5 +1,5 @@
 /**
- * Global styles and font definitions
+ * Global styles
  */
 
 html, body {
@@ -13,75 +13,13 @@ html, body {
 
 * {
   box-sizing: border-box;
+  /* Phones: no blue flash on what's tapped (photos, thumbnails, cards). Buttons show their
+     own ripple instead. */
+  -webkit-tap-highlight-color: transparent;
 }
 
-a { 
+a {
   text-decoration: none;
-}
-
-/* Custom font: PPHatton - Bold */
-@font-face {
-  font-family: "PPHatton";
-  font-weight: 700;
-  src: url("fonts/PPHatton-Bold.woff") format('woff');
-}
-
-/* Custom font: PPHatton - Bold Italic */
-@font-face {
-  font-family: "PPHatton";
-  font-style: italic;
-  font-weight: 700;
-  src: url("fonts/PPHatton-BoldItalic.woff") format('woff');
-}
-
-/* Custom font: PPHatton - Medium */
-@font-face {
-  font-family: "PPHatton";
-  font-weight: 500;
-  src: url("fonts/PPHatton-Medium.woff") format('woff');
-}
-
-/* Custom font: PPHatton - Medium Italic */
-@font-face {
-  font-family: "PPHatton";
-  font-style: italic;
-  font-weight: 500; 
-  src: url("fonts/PPHatton-MediumItalic.woff") format('woff');
-}
-
-/* Custom font: PPHatton - Ultralight */
-@font-face {
-  font-family: "PPHatton";
-  font-weight: 200;
-  src: url("fonts/PPHatton-Ultralight.woff") format('woff');
-}
-
-/* Custom font: PPHatton - Ultralight Italic */
-@font-face {
-  font-family: "PPHatton";
-  font-style: italic;
-  font-weight: 200;
-  src: url("fonts/PPHatton-UltralightItalic.woff") format('woff');
-}
-
-/* Custom font: Ballantines */
-@font-face {
-  font-family: "Ballantines";
-  src: url("fonts/ballantines.woff") format('woff');
-}
-
-/* Custom font: Cooper - Light */
-@font-face {
-  font-family: "Cooper";
-  font-weight: 300;
-  src: url("fonts/cooperl.ttf") format('truetype');
-}
-
-/* Custom font: Cooper - Medium */
-@font-face {
-  font-family: "Cooper";
-  font-weight: 500;
-  src: url("fonts/cooperm.ttf") format('truetype');
 }
 
 /* Elegant, subtle scrollbar styles for all browsers */

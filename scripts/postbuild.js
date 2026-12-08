@@ -47,10 +47,17 @@ function setMeta(html, attr, key, value) {
   return re.test(html) ? html.replace(re, tag) : html.replace('</head>', `${tag}</head>`);
 }
 
+// "1st", "2nd", "3rd", "4th"… (same long dates as on the site: "February 1st, 2027").
+function ordinal(n) {
+  const v = n % 100;
+  if (v >= 11 && v <= 13) return `${n}th`;
+  return `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'}`;
+}
+
 function availability(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
   if (!d || isNaN(d) || d <= new Date()) return 'Available now';
-  return `Available ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+  return `Available ${MONTHS[d.getUTCMonth()]} ${ordinal(d.getUTCDate())}, ${d.getUTCFullYear()}`;
 }
 
 function unitPage(template, l) {
@@ -66,7 +73,8 @@ function unitPage(template, l) {
   const img = l.imagesCollection?.items?.[0]?.url;
   const image = img ? `${img.startsWith('//') ? 'https:' + img : img}?w=1200&h=630&fit=fill&fm=jpg&q=80` : null;
 
-  let html = template.replace(/<title>[^<]*<\/title>/i, `<title>${escAttr(title)} | STABL3</title>`);
+  // Same browser-tab title as the site shows (src/hooks/usePageTitle.ts).
+  let html = template.replace(/<title>[^<]*<\/title>/i, `<title>${escAttr(title)} | STABL3 Gatineau</title>`);
   html = setMeta(html, 'name', 'description', description);
   html = setMeta(html, 'property', 'og:title', title);
   html = setMeta(html, 'property', 'og:description', description);

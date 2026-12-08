@@ -1,28 +1,4 @@
 /**
- * Formats a Canadian address string with optional apartment number
- * @param address - Street address
- * @param city - City name
- * @param apartmentNumber - Optional apartment/unit number
- * @param postalCode - Canadian postal code
- * @returns Formatted address string (e.g., "123-456 Main St, Montreal, QC, H1A 1A1")
- */
-export const formatAddress = ({
-  address,
-  city,
-  apartmentNumber,
-  postalCode,
-}: {
-  address: string;
-  city: string;
-  apartmentNumber: string;
-  postalCode: string;
-}): string => {
-  return `${
-    apartmentNumber ? `${apartmentNumber}-` : ""
-  }${address}, ${city}, QC, ${postalCode}`;
-};
-
-/**
  * Formats a number as Canadian currency (CAD)
  * @param amount - The amount to format
  * @param language - Language code for localization (e.g., "en", "fr")
@@ -89,9 +65,15 @@ const getDayOrdinal = (day: number): string => {
 };
 
 /**
- * Same as formatDate but, for English locales, appends an ordinal suffix to the
- * day number (e.g. "Jan 15th, 2024" instead of "Jan 15, 2024"). French falls
- * through to formatDate unchanged since French dates only ordinalise the 1st.
+ * A listing photo from Contentful at the given width, as WebP (about a third of the size of
+ * the JPEG Contentful makes otherwise, for the same look). Every current browser shows WebP.
+ */
+export const photoUrl = (url: string, width: number, quality = 70): string =>
+  `${url}?w=${width}&fm=webp&q=${quality}`;
+
+/**
+ * Long date for the availability labels: "February 1st, 2027" in English (month in full,
+ * ordinal day), "1er février 2027" in French (only the 1st takes an ordinal in French).
  */
 export const formatDateWithOrdinal = ({
   date,
@@ -100,7 +82,14 @@ export const formatDateWithOrdinal = ({
   date: Date;
   language: string;
 }): string => {
-  if (language === "fr") return formatDate({ date, language });
+  if (language === "fr") {
+    try {
+      const parts = new Intl.DateTimeFormat("fr-CA", { year: "numeric", month: "long", day: "numeric" }).formatToParts(date);
+      return parts.map(p => (p.type === "day" && p.value === "1" ? "1er" : p.value)).join("");
+    } catch {
+      return formatDate({ date, language });
+    }
+  }
   try {
     const parts = new Intl.DateTimeFormat(`${language}-CA`, {
       year: "numeric",
@@ -112,29 +101,5 @@ export const formatDateWithOrdinal = ({
       .join("");
   } catch {
     return formatDate({ date, language });
-  }
-};
-
-/**
- * Extracts and formats the month name from a date
- * @param date - The date to extract the month from
- * @param language - Language code for localization (e.g., "en", "fr")
- * @returns Full month name (e.g., "January", "Janvier")
- * @throws Falls back to English locale if the provided language is invalid
- */
-export const getMonth = ({
-  date,
-  language,
-}: {
-  date: Date;
-  language: string;
-}): string => {
-  try {
-    return new Intl.DateTimeFormat(`${language}-CA`, {
-      month: "long",
-    }).format(date);
-  } catch (error) {
-    // Fallback to English if language code is invalid
-    return getMonth({ date, language: "en" });
   }
 };

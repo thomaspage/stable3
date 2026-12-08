@@ -2,7 +2,8 @@ import { styled } from "@mui/material/styles";
 import { IconButton } from "@mui/material";
 
 
-export const HeaderContainer = styled("div")<{ alignWithContainer?: boolean }>(
+// shouldForwardProp: alignWithContainer only styles the header; it isn't passed on to the page.
+export const HeaderContainer = styled("div", { shouldForwardProp: (p) => p !== "alignWithContainer" })<{ alignWithContainer?: boolean }>(
   ({ theme, alignWithContainer }) => ({
     display: "flex",
     flexDirection: "row",
@@ -28,67 +29,65 @@ export const HeaderContainer = styled("div")<{ alignWithContainer?: boolean }>(
     [theme.breakpoints.down("md")]: {
       padding: alignWithContainer ? "8px 0" : "10px 20px",
     },
-    // Phones: snug to the top of the screen, the same on every page: logo and burger lined
-    // up from the top (List / Map hangs under the burger on the listings page).
+    // Phones: the same on every page, with some room above (phones' top edge is busy);
+    // logo and burger lined up from the top.
     [theme.breakpoints.down("sm")]: {
-      padding: alignWithContainer ? "6px 0" : "6px 16px",
+      padding: alignWithContainer ? "14px 0 6px" : "14px 16px 6px",
       alignItems: "flex-start",
+    },
+
+    // Landscape tablets (and short laptop screens): a shorter header.
+    [MEDIA_MID]: {
+      padding: alignWithContainer ? "8px 0" : "10px 30px 8px",
+    },
+    // Landscape phones: a slim header, so the page keeps most of the little height there is.
+    [MEDIA_SHORT]: {
+      padding: alignWithContainer ? "6px 0" : "6px 20px",
+      alignItems: "center",
     },
 
     // Holds the hidden copy of the buttons that is measured to decide burger or buttons.
     position: "relative",
-
-    // Burger with the view switch under it (listings page, when the buttons don't fit): the
-    // logo grows to the height of that column and shrinks only if the screen is too narrow.
-    // Kept a little shorter than that column so it has room to breathe; its left edge lines
-    // up with the cards' left edge and the column's right edge with the cards' right edge.
-    "& .header-logo-link.tall": { flex: "1 1 auto", minWidth: 0, marginRight: 20 },
-    "& .header-logo.tall": {
-      height: "auto",
-      width: "auto",
-      maxWidth: "100%",
-      maxHeight: 96,
-      marginLeft: 0,
-      // Phones: same size as on every other page.
-      [theme.breakpoints.down("sm")]: { maxHeight: LOGO_HEIGHT_PHONE },
-    },
   })
 );
+
+/**
+ * Screen heights that get a shorter header:
+ * - SHORT: phones held sideways (500 px tall or less) → slim header, always the burger.
+ * - MID: tablets held sideways (and short laptop screens), 501–860 px tall → smaller logo.
+ */
+export const MEDIA_SHORT_QUERY = "(orientation: landscape) and (max-height: 500px)";
+export const MEDIA_MID_QUERY = "(orientation: landscape) and (min-height: 501px) and (max-height: 860px)";
+const MEDIA_SHORT = `@media ${MEDIA_SHORT_QUERY}`;
+const MEDIA_MID = `@media ${MEDIA_MID_QUERY}`;
 
 /** Logo's width ÷ height (src/assets/logoLight.png and logoDark.png). */
 export const LOGO_RATIO = 1845 / 724;
 
-/** Logo height when the buttons are shown: computers / tablets. */
+/** Logo height: computers / tablets / phones; landscape tablets / landscape phones. */
 export const LOGO_HEIGHT_COMPUTER = 140;
 export const LOGO_HEIGHT_TABLET = 112;
-/** Phones: the same on every page. */
 export const LOGO_HEIGHT_PHONE = 88;
+export const LOGO_HEIGHT_MID = 100;
+export const LOGO_HEIGHT_SHORT = 56;
 
 /** Middle of the big "STABL3" word, as a share of the logo's height (rows 241–530 of 724). */
 const STABL3_MIDDLE = (241 + 530) / 2 / 724;
 
-/**
- * Phones, burger on its own (a unit's page, Book a visit, 404): large, its middle on the
- * middle of "STABL3".
- */
-const BURGER_ALONE_PHONE = 72;
-const BURGER_ALONE_ICON_PHONE = 56;
-const BURGER_ALONE_TOP_PHONE = Math.round(LOGO_HEIGHT_PHONE * STABL3_MIDDLE - BURGER_ALONE_PHONE / 2);
+/** Phones: large burger, its middle on the middle of "STABL3" (logo and burger top-aligned). */
+const BURGER_PHONE = 72;
+const BURGER_ICON_PHONE = 56;
+const BURGER_TOP_PHONE = Math.round(LOGO_HEIGHT_PHONE * STABL3_MIDDLE - BURGER_PHONE / 2);
+
+/** Landscape phones: smaller burger to match the slim header. */
+const BURGER_SHORT = 56;
+const BURGER_ICON_SHORT = 40;
 
 /**
- * Phones, burger with List / Map under it (listings page): a bit smaller to share the
- * space, sized so List / Map stays exactly where it is (6 + 60 + 4 = 70 px from the logo's top).
+ * Burger centred on a logo of the given height (the row is centred): pushed down a little so
+ * its middle sits on the middle of "STABL3" (in a centred row, a top margin moves it by half).
  */
-const BURGER_PHONE = 60;
-const BURGER_ICON_PHONE = 44;
-const BURGER_TOP_PHONE = 6;
-const BURGER_GAP_PHONE = 4;
-
-/**
- * Tablets, burger on its own: centred on the logo by default; pushed down a little so its
- * middle sits on the middle of "STABL3" (in a centred row, a top margin moves it by half).
- */
-const BURGER_ALONE_TABLET_NUDGE = Math.round(2 * (STABL3_MIDDLE - 0.5) * LOGO_HEIGHT_TABLET);
+const stabl3Nudge = (logoHeight: number) => Math.round(2 * (STABL3_MIDDLE - 0.5) * logoHeight);
 
 /**
  * Right side of the header (computer and roomy tablet screens). As tall as the logo: the
@@ -118,6 +117,34 @@ export const RightColumn = styled("div")(({ theme }) => ({
     // Slimmer buttons, so they fit beside the logo on more tablets.
     "& .header-options .MuiButton-root": { paddingLeft: 16, paddingRight: 16 },
   },
+  // Landscape tablets (smaller logo): the two rows stacked close together.
+  [MEDIA_MID]: {
+    "&.with-below": { gap: 8 },
+    "&.with-below .header-options, &.with-below .header-below": { flex: "none" },
+  },
+  // Phones held sideways (slim header): everything on one line, a little smaller, so the
+  // buttons fit beside the small logo instead of hiding behind the burger.
+  [MEDIA_SHORT]: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginRight: 0,
+    "&.with-below .header-options, &.with-below .header-below": { flex: "none" },
+    "& .header-options": { padding: "0 0 0 12px", gap: 10 },
+    // Filters and List / Map aren't in the header here: Filters has its round button at the
+    // bottom right and List / Map floats over the listings, the same as on upright phones.
+    "& .header-below": { display: "none" },
+    "& .header-options .MuiButton-root": {
+      minHeight: 40,
+      padding: "6px 14px",
+      fontSize: "0.875rem",
+    },
+    "& .header-options .MuiIconButton-root": {
+      width: 44,
+      height: 44,
+      "& .MuiSvgIcon-root": { fontSize: 28 },
+    },
+  },
 
   "&.measuring": {
     position: "absolute",
@@ -126,38 +153,6 @@ export const RightColumn = styled("div")(({ theme }) => ({
     width: "max-content",
     visibility: "hidden",
     pointerEvents: "none",
-  },
-}));
-
-/** Burger, with the view switch (List / Map) under it on the listings page. */
-export const CompactRight = styled("div")(({ theme }) => ({
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "flex-end",
-  justifyContent: "center",
-  gap: 6,
-  flexShrink: 0,
-  [theme.breakpoints.down("sm")]: {
-    "&.with-options": { gap: BURGER_GAP_PHONE },
-  },
-
-  // With the view switch under it, a smaller burger keeps the column (and logo) compact.
-  // Its three lines end on the same right edge as List / Map under it.
-  "&.with-options .header-burger": {
-    width: 64,
-    height: 64,
-    marginLeft: 0,
-    marginRight: burgerPull(64, 44),
-    marginTop: 0,
-    "& .MuiSvgIcon-root": { fontSize: 44 },
-    [theme.breakpoints.down("sm")]: {
-      width: BURGER_PHONE,
-      height: BURGER_PHONE,
-      marginRight: burgerPull(BURGER_PHONE, BURGER_ICON_PHONE),
-      // Exactly where it sits on the other pages.
-      marginTop: BURGER_TOP_PHONE,
-      "& .MuiSvgIcon-root": { fontSize: BURGER_ICON_PHONE },
-    },
   },
 }));
 
@@ -197,6 +192,10 @@ export const Logo = styled("img")(({ theme }) => ({
     height: LOGO_HEIGHT_PHONE,
     marginLeft: 0,
   },
+
+  // Held sideways: tablets / phones.
+  [MEDIA_MID]: { height: LOGO_HEIGHT_MID },
+  [MEDIA_SHORT]: { height: LOGO_HEIGHT_SHORT, marginLeft: 0 },
 }));
 
 
@@ -215,31 +214,6 @@ export const IconGroup = styled("div")({
   gap: 8,
   marginRight: -8,
 });
-
-export const FilterButton = styled(IconButton)<{active?: boolean}>(({theme, active}) => ({
-  backgroundColor: theme.palette.background.default,
-  pointerEvents: "auto",
-  minWidth: 0,
-  height: HEADER_ICON_SIZE,
-  width: HEADER_ICON_SIZE,
-  borderRadius: 1000,
-  textTransform: "uppercase",
-  fontSize: "0.9rem",
-  border: active ? `3px solid ${theme.palette.warning.main}` : undefined,
-  "& .MuiSvgIcon-root": {
-    fontSize: 32,
-    color: active ? theme.palette.warning.main : undefined,
-  },
-
-  // Keep background solid on hover to avoid transparent look
-  '&:hover': {
-    backgroundColor: theme.palette.background.default,
-  },
-
-  [theme.breakpoints.down("sm")]: {
-    display: "none",
-  }
-}));
 
 /**
  * "Get notified" bell: same size as the sun/moon button next to it. Gives a short ring
@@ -302,22 +276,35 @@ export const MobileMenuButton = styled(IconButton)(({ theme }) => ({
     padding: 0,
     marginLeft: 24,
     marginRight: burgerPull(96, 56),
-    marginTop: BURGER_ALONE_TABLET_NUDGE,
+    // Its middle on the middle of "STABL3".
+    marginTop: stabl3Nudge(LOGO_HEIGHT_TABLET),
     "& .MuiSvgIcon-root": {
       fontSize: 56,
     },
   },
 
-  // Phones, on its own: large, its middle on the middle of "STABL3".
+  // Phones: large (same on every page), its middle on the middle of "STABL3".
   [theme.breakpoints.down("sm")]: {
-    width: BURGER_ALONE_PHONE,
-    height: BURGER_ALONE_PHONE,
+    width: BURGER_PHONE,
+    height: BURGER_PHONE,
     padding: 0,
     marginLeft: 16,
-    marginRight: burgerPull(BURGER_ALONE_PHONE, BURGER_ALONE_ICON_PHONE),
-    marginTop: BURGER_ALONE_TOP_PHONE,
+    marginRight: burgerPull(BURGER_PHONE, BURGER_ICON_PHONE),
+    marginTop: BURGER_TOP_PHONE,
     "& .MuiSvgIcon-root": {
-      fontSize: BURGER_ALONE_ICON_PHONE,
+      fontSize: BURGER_ICON_PHONE,
+    },
+  },
+
+  // Phones held sideways: smaller, to match the slim header.
+  [MEDIA_SHORT]: {
+    width: BURGER_SHORT,
+    height: BURGER_SHORT,
+    marginLeft: 16,
+    marginRight: burgerPull(BURGER_SHORT, BURGER_ICON_SHORT),
+    marginTop: stabl3Nudge(LOGO_HEIGHT_SHORT),
+    "& .MuiSvgIcon-root": {
+      fontSize: BURGER_ICON_SHORT,
     },
   },
 }));

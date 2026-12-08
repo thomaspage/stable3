@@ -10,13 +10,12 @@ import {
 } from "./ImageCarousel.styles";
 import { ImageCarouselProps } from "./ImageCarousel.types";
 import { Navigation, Pagination } from "swiper/modules";
+import { photoUrl } from "../../utils";
 
-// Import Swiper styles
-import "swiper/css/bundle";
+// Swiper styles: the core plus the two modules used (arrows and dots).
+import "swiper/css";
 import "swiper/css/navigation";
 import "swiper/css/pagination";
-import "swiper/css/scrollbar";
-import "./ImageCarousel.css";
 
 // Per-slide content. Detects the source image's orientation and only renders
 // the blurred backdrop for portrait images — landscape images use object-fit: cover
@@ -25,18 +24,16 @@ const SlideContent = ({
   image,
   popup,
   aspectRatio,
+  load,
 }: {
   image: { url: string; title?: string; description?: string; sys?: { id: string } };
   popup?: boolean;
   aspectRatio?: number;
+  /** Download the photo now (the slide shown and its neighbours); until then, an empty frame. */
+  load: boolean;
 }) => {
   const [isPortrait, setIsPortrait] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    const probe = new window.Image();
-    probe.onload = () => setIsPortrait(probe.naturalHeight > probe.naturalWidth);
-    probe.src = `${image.url}?w=1000`;
-  }, [image.url]);
+  const src = load ? photoUrl(image.url, 1000) : undefined;
 
   // popup (lightbox modal): always show full image with blurred backdrop, regardless of orientation.
   // tile (non-popup): landscape fills via cover, portrait keeps backdrop + contain.
@@ -45,11 +42,16 @@ const SlideContent = ({
 
   return (
     <>
-      {showBlur && <BlurredImage src={`${image.url}?w=1000`} alt={image.title} />}
+      {showBlur && src && <BlurredImage src={src} alt="" aria-hidden="true" />}
       <Image
+        // Also lazy in the browser's sense: cards far down the page wait until scrolled near.
+        // ("loading" before "src": React sets them in this order.)
+        loading="lazy"
         $aspectRatio={aspectRatio || 1.35}
-        src={`${image.url}?w=1000`}
+        src={src}
         alt={image.title}
+        // Upright or sideways photo? Known once the photo itself has loaded.
+        onLoad={(e) => setIsPortrait(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)}
         style={{ objectFit: fit }}
       />
     </>
@@ -104,6 +106,17 @@ const ImageCarousel = ({
   const [swiperInstance, setSwiperInstance] = useState<any | null>(null);
   const hoverEntry = useRef<HoverCarousel>({ swiper: null, hovered: false });
 
+  // Photos are downloaded only for the slide shown and the ones on each side of it (so a
+  // swipe shows the next photo at once); the rest wait until you get near them. A listings
+  // page with 20 units no longer downloads every photo of every unit up front.
+  const nearby = (i: number) => [i - 1, i, i + 1].filter((x) => x >= 0 && x < images.length);
+  const [loadedSlides, setLoadedSlides] = useState<Set<number>>(() => new Set(nearby(startIndex || 0)));
+  const loadAround = (i: number) =>
+    setLoadedSlides((prev) => {
+      const add = nearby(i).filter((x) => !prev.has(x));
+      return add.length ? new Set([...Array.from(prev), ...add]) : prev;
+    });
+
   // Determine whether to show previews: explicit prop or fallback to false
   const shouldShowPreviews = showPreviews ?? false;
 
@@ -149,6 +162,7 @@ const ImageCarousel = ({
           }
         }}
         initialSlide={startIndex || 0}
+        onSlideChange={(s: any) => loadAround(s.activeIndex)}
       >
         {images.map((image, index) => (
           <Slide
@@ -156,7 +170,7 @@ const ImageCarousel = ({
             onClick={() => onClick?.(index)}
             key={image.sys?.id || index}
           >
-            <SlideContent image={image} popup={popup} aspectRatio={aspectRatio} />
+            <SlideContent image={image} popup={popup} aspectRatio={aspectRatio} load={loadedSlides.has(index)} />
           </Slide>
         ))}
       </Slides>
@@ -167,7 +181,9 @@ const ImageCarousel = ({
           {images.map((img, idx) => (
             <PreviewImage
               key={img.sys?.id || idx}
-              src={`${img.url}?w=200`}
+              loading="lazy"
+              src={photoUrl(img.url, 200, 60)}
+              alt={`Photo ${idx + 1} of ${images.length}`}
               onClick={(e) => { e.stopPropagation(); e.preventDefault(); swiperInstance?.slideTo(idx); }}
             />
           ))}

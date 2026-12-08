@@ -25,7 +25,6 @@ import {
   Paper,
   PaletteMode,
   Divider,
-  Checkbox,
   Snackbar,
   useMediaQuery,
   useTheme,
@@ -37,15 +36,15 @@ import {
   ShowerOutlined,
   SpaceDashboardOutlined,
   LocalAtm,
-  LocationOnOutlined,
   KeyboardArrowLeft,
   KeyboardArrowRight,
 } from "@mui/icons-material";
-import { formatCurrency, formatDate } from "../../utils";
+import { formatCurrency, formatDateWithOrdinal } from "../../utils";
 import { BookingContainer, FormRow } from "./Booking.styles";
 import { useParams, useNavigate } from "react-router-dom";
 import ImageCarousel from "../../components/ImageCarousel";
 import Map from "../../components/Map";
+import { PAGE_TITLES, usePageTitle } from "../../hooks/usePageTitle";
 import NavigateBefore from "@mui/icons-material/NavigateBefore";
 import { gql, useQuery } from "@apollo/client";
 import { EXTERNAL_URLS } from "../../constants";
@@ -106,13 +105,14 @@ const DateStepper = ({
       {label}
     </Typography>
     <Box sx={{ display: "flex", alignItems: "center" }}>
-      <IconButton size="small" onClick={onDecrement} sx={{ p: { xs: 0, sm: 0.5 } }}>
+      {/* aria-label: what screen readers say for these arrow-only buttons. */}
+      <IconButton size="small" onClick={onDecrement} aria-label={`Previous ${label.toLowerCase()}`} sx={{ p: { xs: 0, sm: 0.5 } }}>
         <KeyboardArrowLeft fontSize="small" />
       </IconButton>
       <Typography sx={{ minWidth: { xs: 56, sm: 90 }, textAlign: "center", color: "primary.main", fontSize: { xs: "0.9rem", sm: "1rem" } }}>
         {display}
       </Typography>
-      <IconButton size="small" onClick={onIncrement} sx={{ p: { xs: 0, sm: 0.5 } }}>
+      <IconButton size="small" onClick={onIncrement} aria-label={`Next ${label.toLowerCase()}`} sx={{ p: { xs: 0, sm: 0.5 } }}>
         <KeyboardArrowRight fontSize="small" />
       </IconButton>
     </Box>
@@ -208,6 +208,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     skip: !id,
     errorPolicy: "all",
   });
+  usePageTitle(listingData?.listing?.title ? PAGE_TITLES.booking(listingData.listing.title) : null);
   const navigate = useNavigate();
 
   const images = listingData?.listing?.imagesCollection?.items?.filter(Boolean) ?? [];
@@ -258,7 +259,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     const date = new Date(listingData.listing.availableDate);
     if (date < today) return t("common.availableNow");
     const utcDate = new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-    return formatDate({ date: utcDate, language });
+    return formatDateWithOrdinal({ date: utcDate, language });
   })();
 
   const updateLeaseHolder = (index: number, field: keyof LeaseHolder, value: string) => {
@@ -471,10 +472,16 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         sx={{
           position: "sticky",
           top: 0,
-          zIndex: 2,
+          // Above the photos' date label and carousel arrows (z-index 10).
+          zIndex: 20,
           display: "flex",
           bgcolor: "background.default",
           mt: { xs: "-6px", sm: "-8px" },
+          // Page-coloured backing a little bigger than the row: 8 px past each side, so the
+          // photo cards' drop shadow (which reaches past their edges) doesn't show as a thin
+          // border beside the row while they scroll under it, and up past the top of the screen
+          // (hidden there), so no hairline of the form shows above it.
+          "&::before": { content: '""', position: "absolute", left: -8, right: -8, top: -8, bottom: 0, zIndex: -1, bgcolor: "background.default" },
         }}
       >
         <Button
@@ -486,7 +493,8 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         </Button>
       </Box>
 
-      <Typography variant="h4" sx={{ m: "0 0 16px", textAlign: "center" }}>
+      {/* The page's main heading (h1); looks the same as before. */}
+      <Typography variant="h4" component="h1" sx={{ m: "0 0 16px", textAlign: "center" }}>
         Submit a Visit Request
       </Typography>
 
@@ -641,11 +649,11 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               <Grid item xs={12} sm={6} md={4} key={type}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <Typography style={{ flex: 1 }}>{type}</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} onClick={() => setOccupantCounts(prev => ({ ...prev, [type]: Math.max(0, prev[type] - 1) }))}>
+                  <IconButton size="small" aria-label={`One less: ${type}`} sx={{ color: theme.palette.primary.main }} onClick={() => setOccupantCounts(prev => ({ ...prev, [type]: Math.max(0, prev[type] - 1) }))}>
                     <RemoveIcon />
                   </IconButton>
                   <Typography sx={{ color: occupantCounts[type] > 0 ? "primary.main" : "text.primary" }}>{occupantCounts[type]}</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} onClick={() => setOccupantCounts(prev => ({ ...prev, [type]: prev[type] + 1 }))}>
+                  <IconButton size="small" aria-label={`One more: ${type}`} sx={{ color: theme.palette.primary.main }} onClick={() => setOccupantCounts(prev => ({ ...prev, [type]: prev[type] + 1 }))}>
                     <AddIcon />
                   </IconButton>
                 </div>
@@ -794,6 +802,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 {index >= 2 && (
                   <IconButton
                     size="small"
+                    aria-label="Remove this lease holder"
                     onClick={() => setLeaseHolders(prev => prev.filter((_, i) => i !== index))}
                     sx={{ color: "text.secondary", flexShrink: 0 }}
                   >
@@ -853,21 +862,21 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingLeft: 32 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   <Typography style={{ width: 60 }}>Dog</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} onClick={() => setDogCount(Math.max(0, dogCount - 1))}><RemoveIcon /></IconButton>
+                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One less dog" onClick={() => setDogCount(Math.max(0, dogCount - 1))}><RemoveIcon /></IconButton>
                   <Typography sx={{ color: dogCount > 0 ? "primary.main" : "text.primary" }}>{dogCount}</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} onClick={() => setDogCount(dogCount + 1)}><AddIcon /></IconButton>
+                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One more dog" onClick={() => setDogCount(dogCount + 1)}><AddIcon /></IconButton>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   <Typography style={{ width: 60 }}>Cat</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} onClick={() => setCatCount(Math.max(0, catCount - 1))}><RemoveIcon /></IconButton>
+                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One less cat" onClick={() => setCatCount(Math.max(0, catCount - 1))}><RemoveIcon /></IconButton>
                   <Typography sx={{ color: catCount > 0 ? "primary.main" : "text.primary" }}>{catCount}</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} onClick={() => setCatCount(catCount + 1)}><AddIcon /></IconButton>
+                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One more cat" onClick={() => setCatCount(catCount + 1)}><AddIcon /></IconButton>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   <Typography style={{ width: 60 }}>Other</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} onClick={() => setOtherAnimalCount(Math.max(0, otherAnimalCount - 1))}><RemoveIcon /></IconButton>
+                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One less other animal" onClick={() => setOtherAnimalCount(Math.max(0, otherAnimalCount - 1))}><RemoveIcon /></IconButton>
                   <Typography sx={{ color: otherAnimalCount > 0 ? "primary.main" : "text.primary" }}>{otherAnimalCount}</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} onClick={() => setOtherAnimalCount(otherAnimalCount + 1)}><AddIcon /></IconButton>
+                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One more other animal" onClick={() => setOtherAnimalCount(otherAnimalCount + 1)}><AddIcon /></IconButton>
                 </div>
               </div>
               {otherAnimalCount > 0 && (

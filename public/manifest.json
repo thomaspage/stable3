@@ -1,6 +1,8 @@
 {
-  "short_name": "Stabl3",
-  "name": "Stabl3",
+  "id": "/",
+  "short_name": "STABL3",
+  "name": "STABL3 Rentals",
+  "description": "Apartments for rent in Gatineau by Gestion STABL3 Management.",
   "icons": [
     {
       "src": "favicon.ico",
@@ -10,16 +12,31 @@
     {
       "src": "android-chrome-192x192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "any"
     },
     {
       "src": "android-chrome-512x512.png",
       "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "maskable-192x192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "maskable"
+    },
+    {
+      "src": "maskable-512x512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
     }
   ],
-  "start_url": ".",
+  "start_url": "/listings",
+  "scope": "/",
   "display": "standalone",
-  "theme_color": "#000000",
-  "background_color": "#ffffff"
+  "theme_color": "#ffffff",
+  "background_color": "#F48823"
 }

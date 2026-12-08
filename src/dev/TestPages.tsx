@@ -2,6 +2,7 @@ import { gql, useQuery } from "@apollo/client";
 import { Box, Button, Chip, Container, Link as MuiLink, PaletteMode, Paper, Typography } from "@mui/material";
 import { Link } from "react-router-dom";
 import ThemeSelector from "components/ThemeSelector";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { getTestMode, setTestModeAndReload, TestMode, TEST_MODES } from "./testMode";
 
 /**
@@ -58,6 +59,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 );
 
 const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
+  usePageTitle("Test pages | STABL3");
   const current = getTestMode();
   const { data } = useQuery(LISTING_IDS_QUERY);
   const items: any[] = data?.listingCollection?.items?.filter(Boolean) ?? [];
@@ -167,7 +169,7 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           {
             label: "Phone / tablet / computer",
             href: "/loading-devices.html",
-            note: "The loading screen inside device-sized frames, so you can check every screen size from your computer. “Real site” replays the actual page load in the frame.",
+            note: "The loading screen or the real site in phone, tablet and computer frames (upright and sideways), all on one screen. With Mirror on, going to a page, scrolling or pressing a button in one frame does the same in all of them.",
           },
         ].map((p) => (
           <Box key={p.href} sx={{ py: 1, borderTop: 1, borderColor: "divider" }}>

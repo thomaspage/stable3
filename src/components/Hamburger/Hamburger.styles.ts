@@ -1,18 +1,10 @@
 import { Button, styled } from "@mui/material";
 
-export const Box = styled(Button)(
-  ({ theme }) => `
+export const Box = styled(Button)`
   pointer-events: auto;
   z-index: 1;
   min-width: 0px;
-
-  // ${theme.breakpoints.up("md")} {
-  //   display: none;
-  // }
-
-  
-`
-);
+`;
 
 export const Buns = styled("div")(
   ({ theme }) => `

@@ -22,8 +22,7 @@ import { setContext } from "@apollo/client/link/context";
 import Listing from "./pages/Listing";
 import Booking from "./pages/Booking/Booking";
 import NotFound from "./pages/NotFound/NotFound";
-import mapboxgl from "mapbox-gl";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 // LOCAL TEST PAGES + TEST MODE (npm start only). In the live site's build these
 // are null and the src/dev code is left out entirely. See src/dev/testMode.ts.
@@ -49,8 +48,6 @@ if (!MAPBOX_TOKEN || !CONTENTFUL_TOKEN || !CONTENTFUL_SPACE_ID) {
       "  REACT_APP_MAPBOX_TOKEN, REACT_APP_CONTENTFUL_TOKEN, REACT_APP_CONTENTFUL_SPACE_ID",
   );
 }
-
-mapboxgl.accessToken = MAPBOX_TOKEN;
 
 // Configure Apollo Client HTTP link to Contentful GraphQL API
 const httpLink = createHttpLink({
@@ -86,6 +83,15 @@ function App() {
     localStorageMode || (prefersDarkMode ? "dark" : "light")
   );
 
+  // Light / dark switched in another tab (or another frame of the test page): follow it.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "mode" && (e.newValue === "dark" || e.newValue === "light")) setMode(e.newValue);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   // Create MUI theme with custom styling
   const theme = createTheme({
     palette: {
@@ -106,13 +112,15 @@ function App() {
       h5: {
         marginBottom: "0.25rem",
       },
+      // Regular weight and at least 14 px: easy to read on phones and in sunlight (the
+      // earlier 200 weight / 12.8 px small text was hard to read).
       body1: {
-        fontSize: "1rem",
-        fontWeight: 200,
+        fontSize: "1rem", // 16 px: main text
+        fontWeight: 400,
       },
       body2: {
-        fontSize: "0.8rem",
-        fontWeight: 200,
+        fontSize: "0.875rem", // 14 px: secondary text (card details, captions in dialogs)
+        fontWeight: 400,
       },
       button: {
         textTransform: "unset", // Keep original case for button text

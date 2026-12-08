@@ -1,6 +1,4 @@
 import { styled } from "@mui/material/styles";
-// import { styled as styled2 } from "styled-components";
-import { IconButton, Modal } from "@mui/material";
 import { Swiper, SwiperSlide } from 'swiper/react';
 
 export const ImageCarouselContainer = styled("div")({
@@ -9,6 +7,14 @@ export const ImageCarouselContainer = styled("div")({
     userSelect: "none",
     WebkitUserSelect: "none",
     position: "relative",
+    // Phones: a long press on a photo or thumbnail doesn't select it (blue) or open the
+    // "save image" menu; it's just a photo to swipe or tap.
+    "& img": {
+      userSelect: "none",
+      WebkitUserSelect: "none",
+      WebkitTouchCallout: "none",
+      WebkitUserDrag: "none",
+    },
     ".swiper-button-prev, .swiper-button-next": {
       display: "none",
     },
@@ -82,50 +88,6 @@ export const PreviewImages = styled("div")({
 
 
 export const PreviewImage = styled("img")({
-  cursor : "pointer",
+  cursor: "pointer",
   height: 50,
-  // width: "100%",
-  // height: "100%",
-  // objectFit: "cover",
-  // aspectRatio: "3/2",
-  // border: "1px solid black",
-  // backgroundColor: "red",
-  //   borderRadius: 10,
 });
-
-
-export const NavigationButtons = styled("div")({
-  display: "flex",
-  position: "absolute",
-  top: 0,
-  right: 0,
-  left: 0,
-  bottom: 0,
-  justifyContent: "space-between",
-  alignItems: "center",
-  pointerEvents: "none",
-  zIndex: 1,
-  //   boxShadow: "0 0 10px 0 rgba(0, 0, 0, 0.1) inset",
-});
-
-export const NavigationButton = styled(IconButton)({
-  display: "none",
-  pointerEvents: "auto",
-  height: "100%",
-  borderRadius: 0,
-  color: "black",
-
-  "&:hover": {
-    backgroundColor: "rgba(0, 0, 0, 0.1)",
-  },
-});
-
-
-export const PopupWrapper = styled("div")({
-
-  backgroundColor: "black",
-})
-
-export const StyledModal = styled(Modal)({
-  // display: "none"
-})

@@ -442,8 +442,6 @@ function seedListings_() {
 
 var BRAND_COLOR_ = '#d4842f';
 var FONT_ = 'Arial,Helvetica,sans-serif';
-// Faint STABL3 logo pattern behind the email card (see layout_). false = plain white card.
-var CARD_PATTERN_ = true;
 
 /**
  * Images used in the emails, served by the website (public/email/ in the website repo).
@@ -459,7 +457,6 @@ function asset_(name) {
  *   "🏠 2 bed · $1,525 · Buckingham · Move-in Ready"   or   "… · For March 1st"
  * The full address goes in the preview line (the grey text shown next to the subject).
  * opts.dark: test only, sends a "what it looks like in dark mode" preview (see darkPreview_).
- * opts.tag: test only, a label put in front of the subject.
  */
 function sendListingEmail_(sub, listing, opts) {
   var c = cfg_();
@@ -481,7 +478,7 @@ function sendListingEmail_(sub, listing, opts) {
   var dark = opts && opts.dark;
   MailApp.sendEmail({
     to: sub['Email'],
-    subject: (opts && opts.tag ? '[' + opts.tag + '] ' : '') + (dark ? '[Dark mode preview] ' : '') + subject,
+    subject: (dark ? '[Dark mode preview] ' : '') + subject,
     htmlBody: dark ? darkPreview_(html) : html,
     body: heading + '\n' + intro + '\n\n' + u.text + footerText_(sub),
     name: c.senderName,
@@ -726,18 +723,17 @@ function sendWelcomeEmail_(sub) {
 }
 
 /**
- * Wraps table rows (<tr>…</tr>) in the centered white card + footer. With CARD_PATTERN_,
- * the card has the STABL3 logo repeated very faintly in the background (transparent image,
- * marks outlined in white; apps that don't show background images simply show white).
+ * Wraps table rows (<tr>…</tr>) in the centered white card + footer. The card has the
+ * STABL3 logo repeated very faintly in the background (transparent image, marks outlined in
+ * white; apps that don't show background images simply show white).
  * Dark mode: nothing forces light colours, so inboxes in dark mode (Gmail's apps, Outlook)
  * can darken the email their usual way. The grey logo reads on both light and dark.
  */
 function layout_(rows, footerHtml, preview) {
   var pattern = asset_('pattern.png');
-  var cardBg = CARD_PATTERN_
-    ? 'background="' + esc_(pattern) + '" bgcolor="#ffffff" style="max-width:600px;background-color:#ffffff;' +
-      'background-image:url(\'' + esc_(pattern) + '\');background-repeat:repeat;background-size:180px 180px;'
-    : 'bgcolor="#ffffff" style="max-width:600px;background-color:#ffffff;';
+  var cardBg =
+    'background="' + esc_(pattern) + '" bgcolor="#ffffff" style="max-width:600px;background-color:#ffffff;' +
+    'background-image:url(\'' + esc_(pattern) + '\');background-repeat:repeat;background-size:180px 180px;';
   return (
     // Preview line: hidden text that inboxes show next to the subject. The filler after it
     // stops the inbox from adding the start of the email after it.
@@ -870,29 +866,6 @@ function sendTestEmails() {
   sendListingEmail_(sub, Object.assign({}, listing, { availableDate: later.toISOString() }), { dark: true });
   console.log('Sent "available now", "available ' + later.toISOString().slice(0, 7) + '" and a dark-mode preview for "' +
     pick.title + '" to ' + me + (cfg_().mapboxToken ? '' : ' (no map: add the MAPBOX_TOKEN script property)'));
-}
-
-/**
- * Dark-mode check: emails you the same "available now" alert twice, A with the faint logo
- * pattern behind the card and B without, to compare on a phone in dark mode.
- */
-function sendPatternTestEmails() {
-  var items = (contentfulQuery_(ALL_LISTINGS_QUERY).listingCollection || {}).items || [];
-  var pick = items.filter(function (l) { return l && !l.rented; })[0] || items[0];
-  if (!pick) throw new Error('No listings found in Contentful.');
-  var listing = Object.assign({}, fetchListing_(pick.sys.id), { availableDate: null });
-  var me = Session.getEffectiveUser().getEmail();
-  var sub = { Email: me, Token: '00000000-0000-0000-0000-000000000000' };
-  var saved = CARD_PATTERN_;
-  try {
-    CARD_PATTERN_ = true;
-    sendListingEmail_(sub, listing, { tag: 'A: pattern' });
-    CARD_PATTERN_ = false;
-    sendListingEmail_(sub, listing, { tag: 'B: no pattern' });
-  } finally {
-    CARD_PATTERN_ = saved;
-  }
-  console.log('Sent pattern A/B test emails for "' + pick.title + '" to ' + me);
 }
 
 /** Emails you (the script owner) a sample "a friend shared a unit with you" email. */

@@ -1,7 +1,7 @@
 import * as amplitude from "@amplitude/analytics-browser";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Outlet, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
+import { Outlet, useLocation, useSearchParams } from "react-router-dom";
 import Content from "../Content";
 import GetNotifiedButton from "../GetNotified";
 import { LayoutContainer } from "./Layout.styles";
@@ -35,12 +35,5 @@ const Layout = () => {
     </LayoutContainer>
   );
 };
-
-/**
- * Hook to access outlet context (if needed in child components)
- */
-export function useSetTitle() {
-  return useOutletContext();
-}
 
 export default Layout;

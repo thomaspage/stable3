@@ -1,5 +1,7 @@
-import mapboxgl from "mapbox-gl";
 import { useEffect, useState } from "react";
+
+// Mapbox key for the address look-ups (read directly, so the big map library isn't needed here).
+const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN || "";
 
 export type Coords = { lat: number; lon: number };
 
@@ -23,7 +25,7 @@ export const geocodeAddress = async (address: string): Promise<Coords | null> =>
 
   const url =
     `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json` +
-    `?access_token=${mapboxgl.accessToken}&limit=1`;
+    `?access_token=${MAPBOX_TOKEN}&limit=1`;
 
   const promise = fetch(url)
     .then(res => (res.ok ? res.json() : null))
@@ -115,7 +117,7 @@ export const reverseGeocode = async (
 
   const url =
     `https://api.mapbox.com/geocoding/v5/mapbox.places/${lon},${lat}.json` +
-    `?access_token=${mapboxgl.accessToken}&limit=1&types=address`;
+    `?access_token=${MAPBOX_TOKEN}&limit=1&types=address`;
 
   const promise = fetch(url)
     .then(res => (res.ok ? res.json() : null))

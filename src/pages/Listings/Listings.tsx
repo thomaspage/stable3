@@ -13,8 +13,11 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
+  useMediaQuery,
 } from "@mui/material";
 import ListIcon from "@mui/icons-material/List";
+import { MEDIA_SHORT_QUERY } from "components/Header/Header.styles";
+import { PAGE_TITLES, usePageTitle } from "../../hooks/usePageTitle";
 import MapIcon from "@mui/icons-material/Map";
 import {
   FiltersContainer,
@@ -39,7 +42,7 @@ import { FilterOptions, FilterTypes } from "./Filters/Fitlers.types";
 import { Tune, Help } from "@mui/icons-material";
 import Header from "components/Header";
 import { useLocation, useNavigate } from "react-router-dom";
-import { formatCurrency, formatDate } from "../../utils";
+import { formatCurrency, formatDateWithOrdinal, photoUrl } from "../../utils";
 import { useGeocodedLocations } from "../../geocode";
 import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "../../components/GetNotified";
@@ -131,6 +134,12 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   // (when resetting filters from the "No units match" card, for example).
   const [filtersResetKey, setFiltersResetKey] = useState(0);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  // Whether the header shows the burger (then List / Map float over the listings).
+  const [headerCollapsed, setHeaderCollapsed] = useState(false);
+  // Phones held sideways (short, wide screen): two cards per row.
+  const phoneSideways = useMediaQuery(MEDIA_SHORT_QUERY);
+
+  usePageTitle(PAGE_TITLES.listings);
   const [bookDialogOpen, setBookDialogOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -412,53 +421,73 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     </>
   );
 
-  // When the header shows the burger (phones, narrow tablets): List / Map under the burger,
-  // icon over word to stay narrow so the logo can grow. Filters is then the round button
-  // at the bottom right only.
-  const compactViewControls = (
-    <ToggleButtonGroup
-      size="small"
-      value={view}
-      exclusive
-      onChange={handleViewChange}
-      sx={{
-        "& .MuiToggleButton-root": {
-          flexDirection: "column",
-          gap: "2px",
-          minWidth: 48,
-          px: 1,
-          py: "4px",
-          lineHeight: 1,
-          fontSize: 11,
-          fontWeight: 700,
-          textTransform: "none",
-        },
-      }}
-    >
-      <ToggleButton value="list" aria-label="List view">
-        <ListIcon fontSize="small" />
-        List
-      </ToggleButton>
-      <ToggleButton value="map" aria-label="Map view">
-        <MapIcon fontSize="small" />
-        Map
-      </ToggleButton>
-    </ToggleButtonGroup>
+  // Phones (upright or sideways) and narrow tablets: List / Map float at the top right of the
+  // listings, stacked, and stay there while scrolling (pinned to the listings area, outside
+  // its scrolling). Filters is then the round button at the bottom right only. Hidden while
+  // the filters panel is open.
+  const floatingViewControls = (headerCollapsed || phoneSideways) && !isSidebarOpen && (
+      <ToggleButtonGroup
+        orientation="vertical"
+        size="small"
+        value={view}
+        exclusive
+        onChange={handleViewChange}
+        sx={{
+          position: "absolute",
+          zIndex: 20,
+          // A little inside the cards' top-right corner (cards are 16 / 20 / 30 px from the
+          // sides on phones / tablets / wider screens).
+          top: { xs: 18, sm: 20 },
+          right: { xs: 26, sm: 30, md: 40 },
+          bgcolor: "background.default",
+          boxShadow: 5,
+          borderRadius: 2,
+          "& .MuiToggleButton-root": {
+            flexDirection: "column",
+            gap: "2px",
+            width: 52,
+            py: "6px",
+            lineHeight: 1,
+            fontSize: 11,
+            fontWeight: 700,
+            textTransform: "none",
+            border: 0,
+          },
+          "& .MuiToggleButton-root.Mui-selected": { color: "primary.main" },
+        }}
+      >
+        <ToggleButton value="list" aria-label="List view">
+          <ListIcon />
+          List
+        </ToggleButton>
+        <ToggleButton value="map" aria-label="Map view">
+          <MapIcon />
+          Map
+        </ToggleButton>
+      </ToggleButtonGroup>
   );
 
   return (
     <ListingsContainer>
+      {/* The page's main heading: read by screen readers and search engines, not shown. */}
+      <Box
+        component="h1"
+        sx={{ position: "absolute", width: 1, height: 1, m: -1, p: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 }}
+      >
+        Apartments for rent in Gatineau
+      </Box>
       {firstLoad && <LogoLoader fullScreen />}
       {/* Filters and List/Map: in the header's bottom third when its buttons are shown;
-          List/Map under the burger otherwise. */}
+          floating over the listings' top right when the header shows the burger. */}
       <Header
         setMode={setMode}
         onBookVisit={() => setBookDialogOpen(true)}
         belowOptions={viewControls}
-        compactOptions={compactViewControls}
+        onCollapsedChange={setHeaderCollapsed}
       />
 
       <ViewContainer>
+        {floatingViewControls}
         <View ref={viewRef} $sidebarOpen={isSidebarOpen}>
           <ViewInner>
             {view === "map" && (
@@ -621,8 +650,9 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                             <Grid
                               key={listing.sys.id}
                               item
-                              xs={12}
-                              md={isSidebarOpen ? 6 : 4}
+                              // Phones held sideways: two cards per row (even the widest ones).
+                              xs={phoneSideways ? 6 : 12}
+                              md={phoneSideways || isSidebarOpen ? 6 : 4}
                               xl={isSidebarOpen ? 4 : 3}
                               onMouseOver={() => setActiveListingId(null)}
                             >
@@ -658,6 +688,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           <SidebarHamburger
             open={isSidebarOpen}
             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+            aria-label="Close filters"
           />
 
           <FiltersContainer>
@@ -670,6 +701,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           size="large"
           active={filtersActive}
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+          aria-label={filtersActive ? "Filters (on)" : "Filters"}
         >
           <Tune fontSize="large" />
         </SidebarButton>
@@ -713,7 +745,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                   const formattedDate = availDate
                     ? availDate < today
                       ? t("common.availableNow")
-                      : formatDate({ date: utcDate!, language })
+                      : formatDateWithOrdinal({ date: utcDate!, language })
                     : null;
 
                   return (
@@ -741,7 +773,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                         <Box sx={{ position: "relative", height: 220, overflow: "hidden", flexShrink: 0 }}>
                           {firstImage && (
                             <img
-                              src={firstImage.url}
+                              src={photoUrl(firstImage.url, 700)}
                               alt={firstImage.title}
                               style={{ width: "100%", height: "100%", objectFit: "cover" }}
                             />

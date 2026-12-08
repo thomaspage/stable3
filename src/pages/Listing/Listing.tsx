@@ -27,7 +27,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Amenity } from "../../types";
-import { formatCurrency, formatDate } from "../../utils";
+import { formatCurrency, formatDateWithOrdinal, photoUrl } from "../../utils";
 import {
   AmenitiesContainer,
   AmenitiesList,
@@ -52,6 +52,7 @@ import Map from "components/Map";
 import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "components/GetNotified";
 import LogoLoader from "components/LogoLoader";
+import { PAGE_TITLES, usePageTitle } from "../../hooks/usePageTitle";
 import ShareButton from "components/ShareButton";
 import type { ShareIntent } from "components/ShareButton/ShareButton";
 import { useGeocodedLocation, useReverseGeocodedAddress } from "../../geocode";
@@ -462,6 +463,8 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     errorPolicy: "all",
   });
 
+  usePageTitle(data?.listing?.title ? PAGE_TITLES.unit(data.listing.title) : null);
+
   // Falls back to geocoding `address` when Contentful's `location` field is empty.
   const resolvedLocation = useGeocodedLocation(
     data?.listing?.location,
@@ -526,7 +529,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     date < today
       ? t("common.availableNow")
       : t("common.availableDate", {
-          date: formatDate({ date: utcDate, language }),
+          date: formatDateWithOrdinal({ date: utcDate, language }),
         });
 
   const shareUrl = `${window.location.origin}/listings/${id}`;
@@ -543,7 +546,8 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         sx={(t) => ({
           position: "sticky",
           top: 0,
-          zIndex: 3,
+          // Above the photos' date label and carousel arrows (z-index 10).
+          zIndex: 20,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -562,7 +566,9 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             position: "absolute",
             left: 0,
             right: 0,
-            top: { xs: 0, sm: -STUCK_PAD },
+            // Reaches a little past the top of the screen (hidden there anyway), so no
+            // hairline of the page scrolling behind can show above it on any screen.
+            top: { xs: -8, sm: -(STUCK_PAD + 8) },
             bottom: { xs: 0, sm: -STUCK_PAD },
             zIndex: -1,
             bgcolor: "background.default",
@@ -642,7 +648,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               "& img": { width: "100%", height: "100%", objectFit: "cover", display: "block" },
             }}
           >
-            <img src={images[0].url} alt={images[0].title} loading="lazy" />
+            <img src={photoUrl(images[0].url, 1400)} alt={images[0].title} />
           </Box>
 
           <Box sx={{ display: "flex", gap: 1, height: 320 }}>
@@ -666,7 +672,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     "& img": { width: "100%", height: "100%", objectFit: "cover", display: "block" },
                   }}
                 >
-                  <img src={item.url} alt={item.title} loading="lazy" />
+                  <img src={photoUrl(item.url, 800)} alt={item.title} loading="lazy" />
                 </Box>
               ))}
             </Box>
@@ -755,7 +761,8 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               cols={imageLayout[index][1]}
               onClick={() => setStartIndex(index)}
             >
-              <img src={item.url} alt={item.title} loading="lazy" />
+              {/* The big first photo loads right away; the others as they're needed. */}
+              <img src={photoUrl(item.url, index === 0 ? 1400 : 800)} alt={item.title} loading={index === 0 ? "eager" : "lazy"} />
             </ImageListItem>
           ))}
         </StyledImageList>
@@ -917,7 +924,8 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               justifyContent: "center",
             }}
           >
-            <TitleText>{data.listing.title}</TitleText>
+            {/* The page's main heading (h1) for search engines and screen readers; looks the same. */}
+            <TitleText variantMapping={{ body1: "h1" }}>{data.listing.title}</TitleText>
             <Divider sx={{ my: 0.25 }} />
             <Box
               sx={{

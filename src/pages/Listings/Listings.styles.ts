@@ -22,6 +22,8 @@ export const ViewContainer = styled("div")({
   display: "flex",
   flexGrow: 1,
   height: 0,
+  // Anchor for the floating List / Map buttons (phones, narrow tablets).
+  position: "relative",
 });
 
 export const Tiles = styled("div")(({ theme }) => ({
@@ -98,7 +100,8 @@ export const ViewInner = styled("div")({
   flexDirection: "column",
 });
 
-export const SidebarButton = styled(IconButton)<{ active?: boolean }>(({ theme, active }) => ({
+// shouldForwardProp: "active" only styles the button; it isn't passed on to the page.
+export const SidebarButton = styled(IconButton, { shouldForwardProp: (p) => p !== "active" })<{ active?: boolean }>(({ theme, active }) => ({
   // Keep button visible and accessible above content; use fixed positioning on mobile so
   // it sits above system UI (safe area) and scrolling content.
   position: "fixed",

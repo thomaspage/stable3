@@ -20,6 +20,9 @@ import SpaceDashboardOutlined from '@mui/icons-material/SpaceDashboardOutlined';
 import LocationOnOutlined from '@mui/icons-material/LocationOnOutlined';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, SINGLE_LISTING_ZOOM } from "../../constants";
 
+// The map library is only downloaded when a map is shown (see ./index.tsx), so its key is
+// set here rather than when the site starts.
+mapboxgl.accessToken = process.env.REACT_APP_MAPBOX_TOKEN || "";
 
 const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = false }: MapProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
