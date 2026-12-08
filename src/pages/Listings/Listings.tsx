@@ -18,6 +18,7 @@ import {
 import ListIcon from "@mui/icons-material/List";
 import { MEDIA_SHORT_QUERY } from "components/Header/Header.styles";
 import { PAGE_TITLES, usePageTitle } from "../../hooks/usePageTitle";
+import { track } from "../../analytics";
 import MapIcon from "@mui/icons-material/Map";
 import {
   FiltersContainer,
@@ -140,6 +141,18 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const phoneSideways = useMediaQuery(MEDIA_SHORT_QUERY);
 
   usePageTitle(PAGE_TITLES.listings);
+
+  // Visitor statistics: what people filter on (bedrooms, budget, area…). Sent once they
+  // stop adjusting for 1.5 s, so dragging a price doesn't send dozens of events.
+  const filtersSeen = useRef(false);
+  useEffect(() => {
+    if (!filtersSeen.current) {
+      filtersSeen.current = true;
+      return;
+    }
+    const timer = setTimeout(() => track("Filters Changed", { ...filters, filters_on: Object.keys(filters).length }), 1500);
+    return () => clearTimeout(timer);
+  }, [filters]);
   const [bookDialogOpen, setBookDialogOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -357,6 +370,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             variant="contained"
             sx={{ borderRadius: 999, px: 3 }}
             href={EXTERNAL_URLS.EMAIL}
+                    onClick={() => track("Contact Us Clicked", { source: "listings page" })}
           >
             Contact Us
           </Button>
@@ -382,6 +396,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   ) => {
     if (newView !== null) {
       setView(newView);
+      track("View Changed", { view: newView });
     }
   };
 
@@ -525,6 +540,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     variant="outlined" 
                     size="large"
                     href={EXTERNAL_URLS.EMAIL}
+                    onClick={() => track("Contact Us Clicked", { source: "listings page" })}
                   >
                     Contact Us
                   </Button>
@@ -606,6 +622,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                                 variant="outlined" 
                                 size="large"
                                 href={EXTERNAL_URLS.EMAIL}
+                    onClick={() => track("Contact Us Clicked", { source: "listings page" })}
                               >
                                 Contact Us
                               </Button>
@@ -754,6 +771,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                         elevation={2}
                         onClick={() => {
                           setBookDialogOpen(false);
+                          track("Book a Visit Clicked", { source: "unit picker", listing_id: listing.sys.id, title: listing.title });
                           navigate(`/listings/${listing.sys.id}/book`);
                         }}
                         sx={{

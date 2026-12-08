@@ -53,6 +53,7 @@ import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "components/GetNotified";
 import LogoLoader from "components/LogoLoader";
 import { PAGE_TITLES, usePageTitle } from "../../hooks/usePageTitle";
+import { track } from "../../analytics";
 import ShareButton from "components/ShareButton";
 import type { ShareIntent } from "components/ShareButton/ShareButton";
 import { useGeocodedLocation, useReverseGeocodedAddress } from "../../geocode";
@@ -465,6 +466,16 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
   usePageTitle(data?.listing?.title ? PAGE_TITLES.unit(data.listing.title) : null);
 
+  // Visitor statistics: which units people look at (once per unit opened).
+  const viewedId = data?.listing && !data.listing.rented ? data.listing.sys.id : null;
+  useEffect(() => {
+    if (!viewedId) return;
+    const l = data.listing;
+    track("Listing Viewed", { listing_id: l.sys.id, title: l.title, price: l.price, bedrooms: l.bedrooms });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewedId]);
+  const unitInfo = data?.listing ? { listing_id: data.listing.sys.id, title: data.listing.title } : {};
+
   // Falls back to geocoding `address` when Contentful's `location` field is empty.
   const resolvedLocation = useGeocodedLocation(
     data?.listing?.location,
@@ -678,7 +689,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             </Box>
 
             <Box
-              onClick={() => setVideoOpen(true)}
+              onClick={() => { setVideoOpen(true); track("Video Tour Opened", unitInfo); }}
               sx={{
                 flex: 1,
                 position: "relative",
@@ -775,7 +786,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       {/* Mobile-only video thumbnail — sits between the image carousel and the spotlight */}
       {videoId && (
         <Box
-          onClick={() => setVideoOpen(true)}
+          onClick={() => { setVideoOpen(true); track("Video Tour Opened", unitInfo); }}
           sx={{
             display: { xs: "block", sm: "none" },
             position: "relative",
@@ -1081,7 +1092,10 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           size="large"
           color="primary"
           disableElevation
-          onClick={() => navigate(`/listings/${id}/book`)}
+          onClick={() => {
+            track("Book a Visit Clicked", { source: "unit-page", ...unitInfo });
+            navigate(`/listings/${id}/book`);
+          }}
           sx={{ height: 48, padding: "10px 24px", fontSize: "1rem", textTransform: "uppercase", boxSizing: "border-box", border: "1px solid transparent" }}
         >
           {"BOOK A VISIT"}
@@ -1092,6 +1106,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           size="large"
           href={EXTERNAL_URLS.GOOGLE_FORM}
           target="_blank"
+          onClick={() => track("Apply Clicked", { source: "unit-page", ...unitInfo })}
           sx={{ textTransform: "uppercase", height: 48, padding: "10px 24px", fontSize: "1rem", boxSizing: "border-box" }}
         >
           APPLY DIRECTLY
@@ -1120,6 +1135,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             startIcon={<MailOutline />}
             // Opens an email to STABL3 about this unit, with its link a few lines down.
             href={`${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(`Question about ${data.listing.title}`)}&body=${encodeURIComponent(`\n\n\n${shareUrl}`)}`}
+            onClick={() => track("Contact Us Clicked", { source: "unit-page", ...unitInfo })}
             sx={{ fontWeight: 700, textTransform: "none", fontSize: "1rem" }}
           >
             Contact us

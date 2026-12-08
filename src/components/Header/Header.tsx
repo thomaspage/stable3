@@ -27,6 +27,7 @@ import GetNotifiedButton from "components/GetNotified";
 import ThemeSelector from "components/ThemeSelector";
 import { useUnitsAvailable } from "../../hooks/useUnitsAvailable";
 import { EXTERNAL_URLS } from "../../constants";
+import { pageType, track } from "../../analytics";
 
 /**
  * Header: logo on the left; on the right Book a visit, Apply, the Get Notified bell and the
@@ -133,7 +134,17 @@ const Header = ({
 
   const bookOrContactButton = (sx: object, onAfterClick?: () => void) =>
     showContactInsteadOfBook ? (
-      <Button variant="outlined" size="large" color="inherit" href={EXTERNAL_URLS.EMAIL} onClick={onAfterClick} sx={sx}>
+      <Button
+        variant="outlined"
+        size="large"
+        color="inherit"
+        href={EXTERNAL_URLS.EMAIL}
+        onClick={() => {
+          track("Contact Us Clicked", { source: "header", page: pageType(location.pathname) });
+          onAfterClick?.();
+        }}
+        sx={sx}
+      >
         CONTACT US
       </Button>
     ) : (
@@ -143,6 +154,9 @@ const Header = ({
         color="inherit"
         onClick={() => {
           onAfterClick?.();
+          // On a unit's page it goes straight to Book a visit; elsewhere the "Which unit?"
+          // popup opens first (counted when a unit is picked).
+          if (listingId) track("Book a Visit Clicked", { source: "header", listing_id: listingId });
           if (listingId) navigate(`/listings/${listingId}/book`);
           else if (onBookVisit) onBookVisit();
           // Pages without their own handler (e.g. 404): go to the listings

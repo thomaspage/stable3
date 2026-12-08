@@ -17,6 +17,7 @@ import {
 import { ArrowBack, CheckCircleOutline, Close, MoreHoriz, QrCode2, Send, Share } from "@mui/icons-material";
 import { QRCodeSVG } from "qrcode.react";
 import { EXTERNAL_URLS } from "../../constants";
+import { track } from "../../analytics";
 
 /** What the share window starts on: from the email's links (?share=email, ?share=messenger…). */
 export type ShareIntent = "open" | "copy" | "messenger" | "instagram" | "email";
@@ -151,7 +152,11 @@ const ShareButton = ({
     setHighlight(null);
     setSendError(null);
     setOpen(true);
+    track("Share Opened", { listing_id: listingId, title });
   };
+
+  /** Which way the visitor chose to share (Copy link, WhatsApp, SMS…). */
+  const trackShare = (method: string) => track("Share Sent", { method, listing_id: listingId, title });
 
   const copyLink = async (toastText = "Link copied") => {
     try {
@@ -239,6 +244,7 @@ const ShareButton = ({
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(json?.error || `HTTP ${res.status}`);
       setView("sent");
+      trackShare("email");
     } catch (err: any) {
       setSendError(
         err?.message === "rate_limited"
@@ -306,7 +312,11 @@ const ShareButton = ({
                     target={t.href?.startsWith("http") ? "_blank" : undefined}
                     rel={t.href ? "noopener noreferrer" : undefined}
                     type={t.href ? undefined : "button"}
-                    onClick={t.onClick}
+                    onClick={() => {
+                      // Email counts once actually sent (see sendEmail).
+                      if (t.id !== "email") trackShare(t.id);
+                      t.onClick?.();
+                    }}
                     sx={{
                       display: "flex",
                       flexDirection: "column",

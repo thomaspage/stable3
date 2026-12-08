@@ -19,6 +19,7 @@ import SpaceDashboardOutlined from '@mui/icons-material/SpaceDashboardOutlined';
 
 import LocationOnOutlined from '@mui/icons-material/LocationOnOutlined';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, SINGLE_LISTING_ZOOM } from "../../constants";
+import { track } from "../../analytics";
 
 // The map library is only downloaded when a map is shown (see ./index.tsx), so its key is
 // set here rather than when the site starts.
@@ -326,6 +327,7 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
         lastMarkerClickRef.current = Date.now();
         popupRef.current = popupObj;
         setPopup(popupObj);
+        track("Map Unit Opened", { listing_id: feature.id, title: feature.title });
 
         onPopupClick?.(feature);
       };

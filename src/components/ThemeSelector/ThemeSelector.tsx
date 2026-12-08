@@ -1,4 +1,4 @@
-import * as amplitude from "@amplitude/analytics-browser";
+import { track } from "../../analytics";
 import { Hamburger, ThemeSelectorContainer } from "./ThemeSelector.styles";
 import { PaletteMode, Tooltip, useTheme } from "@mui/material";
 import { DarkMode, LightMode } from "@mui/icons-material";
@@ -25,7 +25,7 @@ const ThemeSelector = ({
    * Toggle theme and save preference to localStorage
    */
   const toggleTheme = () => {
-    amplitude.track("Change Theme Mode", { mode: newMode.mode });
+    track("Theme Changed", { mode: newMode.mode });
     localStorage.setItem("mode", newMode.mode);
     setMode(newMode.mode as PaletteMode);
   };

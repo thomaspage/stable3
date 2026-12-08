@@ -1,3 +1,6 @@
 # https://www.robotstxt.org/robotstxt.html
 User-agent: *
 Disallow:
+
+# List of the pages to index (written at each deploy by scripts/postbuild.js)
+Sitemap: https://stabl3.ca/sitemap.xml

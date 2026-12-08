@@ -17,6 +17,7 @@ import {
 import { CheckCircleOutline, Close, NotificationsActive } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { EXTERNAL_URLS } from "../../constants";
+import { track } from "../../analytics";
 
 // Keep in sync with CONSENT_TEXT in backend/get-notified/Code.gs (CASL consent record).
 const CONSENT_TEXT =
@@ -73,6 +74,7 @@ const GetNotifiedButton = ({
     }
     setStatus("idle");
     setOpen(true);
+    track("Get Notified Opened", { source });
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -113,6 +115,8 @@ const GetNotifiedButton = ({
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(json?.error || `HTTP ${res.status}`);
       setStatus("success");
+      // Only where it came from (never the email address).
+      track("Get Notified Signed Up", { source });
     } catch (err) {
       console.error("Get Notified sign-up failed:", err);
       setStatus("error");

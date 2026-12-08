@@ -1,4 +1,4 @@
-import * as amplitude from "@amplitude/analytics-browser";
+import { pageType, track } from "../../analytics";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation, useSearchParams } from "react-router-dom";
@@ -21,9 +21,9 @@ const Layout = () => {
   const [searchParams] = useSearchParams();
   const notifyFromLink = searchParams.get("notify") === "1";
 
-  // Track page views with Amplitude analytics
+  // Visitor statistics: every page opened (see src/analytics.ts).
   useEffect(() => {
-    amplitude.track("Page View", { pathname, language });
+    track("Page Viewed", { pathname, page: pageType(pathname), language });
   }, [pathname, language]);
 
   return (

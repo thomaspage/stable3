@@ -45,6 +45,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import ImageCarousel from "../../components/ImageCarousel";
 import Map from "../../components/Map";
 import { PAGE_TITLES, usePageTitle } from "../../hooks/usePageTitle";
+import { track } from "../../analytics";
 import NavigateBefore from "@mui/icons-material/NavigateBefore";
 import { gql, useQuery } from "@apollo/client";
 import { EXTERNAL_URLS } from "../../constants";
@@ -443,6 +444,14 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         .then((res) => {
           if (!res.ok) throw new Error("Failed to submit");
           setSubmitted(true);
+          // Statistics only: no email, names or answers, just the unit and the broad facts.
+          track("Visit Request Sent", {
+            listing_id: id,
+            title: listingTitle,
+            occupants: totalOccupants,
+            move_in_month: `${dateYear}-${String(dateMonth).padStart(2, "0")}`,
+            animals: hasAnimals === "yes",
+          });
           // Sent: the draft is no longer needed. (On the email fallback below it is kept, in
           // case the email isn't sent.)
           try {
@@ -450,6 +459,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           } catch {}
         })
         .catch(() => {
+          track("Visit Request Failed", { listing_id: id, title: listingTitle, fallback: "email app" });
           showSnack("warning", "Submission failed — opening your email client instead.");
           const body = Object.entries(payload).map(([k, v]) => `${k}: ${v}`).join("\n\n");
           window.location.href = `${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
