@@ -1,24 +1,15 @@
 {
   "files": {
-    "main.css": "/static/css/main.8916ac2c.css",
-    "main.js": "/static/js/main.d496caa9.js",
+    "main.css": "/static/css/main.0b2be390.css",
+    "main.js": "/static/js/main.bef35700.js",
+    "static/css/485.a60c30eb.chunk.css": "/static/css/485.a60c30eb.chunk.css",
+    "static/js/485.a12152cf.chunk.js": "/static/js/485.a12152cf.chunk.js",
     "static/media/logoLight.png": "/static/media/logoLight.cba198b7e2ce6ac0dc92.png",
     "static/media/logoDark.png": "/static/media/logoDark.36737914f21af6deb02d.png",
-    "static/media/PPHatton-Bold.woff": "/static/media/PPHatton-Bold.84d28a71dd200536160c.woff",
-    "static/media/PPHatton-Medium.woff": "/static/media/PPHatton-Medium.4e69b7e676ef0b973548.woff",
-    "static/media/PPHatton-BoldItalic.woff": "/static/media/PPHatton-BoldItalic.bb274c3200b38521e211.woff",
-    "static/media/PPHatton-MediumItalic.woff": "/static/media/PPHatton-MediumItalic.d9bb2a984d1495f428d7.woff",
-    "static/media/PPHatton-Ultralight.woff": "/static/media/PPHatton-Ultralight.45dcef934b1dc4f33163.woff",
-    "static/media/PPHatton-UltralightItalic.woff": "/static/media/PPHatton-UltralightItalic.bfdbaabd3e525a13a17d.woff",
-    "static/media/cooperl.ttf": "/static/media/cooperl.bc04a48a28c648b3a126.ttf",
-    "static/media/cooperm.ttf": "/static/media/cooperm.0e996d293279ab5c2b3a.ttf",
-    "static/media/ballantines.woff": "/static/media/ballantines.01bc5e8f03195996622c.woff",
-    "index.html": "/index.html",
-    "main.8916ac2c.css.map": "/static/css/main.8916ac2c.css.map",
-    "main.d496caa9.js.map": "/static/js/main.d496caa9.js.map"
+    "index.html": "/index.html"
   },
   "entrypoints": [
-    "static/css/main.8916ac2c.css",
-    "static/js/main.d496caa9.js"
+    "static/css/main.0b2be390.css",
+    "static/js/main.bef35700.js"
   ]
 }
