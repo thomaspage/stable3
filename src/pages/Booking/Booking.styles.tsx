@@ -7,10 +7,14 @@ export const BookingContainer = styled(Container)(({ theme }) => ({
   paddingBottom: 48,
 }));
 
+/**
+ * One question of the form: the question first, then its answers, all lined up on the left.
+ * The gap between the question and its answers (and between answers) is the same everywhere.
+ */
 export const FormRow = styled("div")(({ theme }) => ({
   display: "flex",
   flexDirection: "column",
-  gap: 8,
-  marginBottom: 16,
+  gap: 10, // same as ANSWER_GAP in Booking.tsx
+  marginBottom: 24,
   width: "100%",
 }));

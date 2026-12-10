@@ -129,10 +129,10 @@ function sampleVisit(listing) {
       'Reason for the Move': 'Closer to work',
       'Total Occupants': '2',
       'Occupants': '\n  - Myself: 1\n  - Spouse/Partner: 1',
-      'Lease Holders': '\n  1. Tenant: Alex Martin\n     Occupation: Nurse\n     Approx. yearly income: 62000',
+      'Lease Holders': '\n  1. Tenant: Alex Martin\n     Occupation: Employed full-time\n     Yearly income: $55,000 – $64,999',
       'Animals': 'None',
       'Any Smokers?': 'No',
-      'Additional Notes': '(none)',
+      'Availability & Notes': 'Weekdays on my lunch break (12 to 1 p.m.) work best.',
       'Submitted At': 'Dec 9, 2026, 9:30 p.m.',
     },
   };

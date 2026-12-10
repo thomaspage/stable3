@@ -2,33 +2,30 @@ import Header from "components/Header";
 import { useTranslation } from "react-i18next";
 import { useState, useMemo, useEffect, FormEvent } from "react";
 import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
   Alert,
   AlertColor,
+  Avatar,
   Button,
+  Chip,
   Dialog,
   DialogContent,
   TextField,
   Typography,
-  RadioGroup,
-  FormControlLabel,
-  Radio,
   IconButton,
   Select,
   MenuItem,
-  Grid,
   Box,
   Paper,
   PaletteMode,
   Divider,
   Snackbar,
-  useMediaQuery,
   useTheme,
 } from "@mui/material";
 import CheckCircleOutline from "@mui/icons-material/CheckCircleOutline";
+import CheckIcon from "@mui/icons-material/Check";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import RemoveCircleIcon from "@mui/icons-material/RemoveCircle";
 import {
   BedOutlined,
   ShowerOutlined,
@@ -56,8 +53,9 @@ interface LeaseHolder {
   role: "tenant" | "co-signer";
   name: string;
   linkWithApplicant: string;
-  occupation: string;
-  yearlyIncome: string;
+  occupation: string;      // one of OCCUPATIONS
+  occupationOther: string; // their own words when occupation is "Other"
+  yearlyIncome: string;    // one of INCOME_RANGES (optional)
 }
 
 const EMPTY_LEASE_HOLDER: LeaseHolder = {
@@ -65,8 +63,56 @@ const EMPTY_LEASE_HOLDER: LeaseHolder = {
   name: "",
   linkWithApplicant: "",
   occupation: "",
+  occupationOther: "",
   yearlyIncome: "",
 };
+
+const OCCUPATIONS = [
+  "Employed full-time",
+  "Employed part-time",
+  "Self-employed",
+  "Student",
+  "Student and working",
+  "Retired",
+  "Looking for work",
+  "Unable to work (disability)",
+  "Other",
+];
+
+// Yearly income ranges. $10,000–$24,999 holds Quebec social assistance with the usual tax
+// credits (aide sociale ≈ $845/month, solidarité sociale ≈ $1,318/month for one adult, plus
+// GST and solidarity credits), well clear of the edge. $25,000–$34,999 tops out around a
+// full-time minimum-wage job (40 h/week). From $80,000 up, every unit is affordable.
+const INCOME_RANGES = [
+  "Under $10,000 (with financial help)",
+  "$10,000 – $24,999",
+  "$25,000 – $34,999",
+  "$35,000 – $44,999",
+  "$45,000 – $54,999",
+  "$55,000 – $64,999",
+  "$65,000 – $79,999",
+  "$80,000 or more",
+];
+
+// The form's sections, in the order they appear (errors are reported in this order).
+const SECTION_ORDER = ["email", "occupants", "moveIn", "reason", "leaseHolders", "animals", "smokers"] as const;
+type SectionKey = typeof SECTION_ORDER[number];
+type SectionErrors = Partial<Record<SectionKey, string>>;
+
+// Occupant labels: the main ones, then family members (grouped under "Family member").
+const MAIN_OCCUPANTS = ["Myself", "Spouse/Partner", "Child", "Friend"];
+const FAMILY_OCCUPANTS = ["Mother", "Father", "Brother", "Sister", "Cousin"];
+
+/** A saved draft from before the dropdowns: free-text answers move to "Other" / are cleared. */
+function migrateLeaseHolder(lh: Partial<LeaseHolder>): LeaseHolder {
+  const merged = { ...EMPTY_LEASE_HOLDER, ...lh };
+  if (merged.occupation && !OCCUPATIONS.includes(merged.occupation)) {
+    merged.occupationOther = merged.occupationOther || merged.occupation;
+    merged.occupation = "Other";
+  }
+  if (merged.yearlyIncome && !INCOME_RANGES.includes(merged.yearlyIncome)) merged.yearlyIncome = "";
+  return merged;
+}
 
 const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -99,8 +145,10 @@ const DateStepper = ({
   onDecrement: () => void;
   onIncrement: () => void;
 }) => (
-  <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.25 }}>
-    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, letterSpacing: 0.5 }}>
+  <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.5 }}>
+    {/* lineHeight 1: no extra space above the label, so the gap under the question matches
+        the other questions. */}
+    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, letterSpacing: 0.5, lineHeight: 1 }}>
       {label}
     </Typography>
     <Box sx={{ display: "flex", alignItems: "center" }}>
@@ -118,12 +166,83 @@ const DateStepper = ({
   </Box>
 );
 
+// Tap labels (occupants, animals, Yes/No): one look across the whole form.
+const CHIP_SX = { fontSize: "0.95rem", height: 36, "& .MuiChip-label": { px: 1.5 } };
+// The one spacing used between a question and its answers, and between parts of an answer.
+const ANSWER_GAP = "10px";
+const CHIP_ROW_SX = { display: "flex", flexWrap: "wrap", gap: ANSWER_GAP };
+const ANSWER_STACK_SX = { display: "flex", flexDirection: "column", gap: ANSWER_GAP };
+
+/**
+ * A label that counts: tap to add one, tap again to add another; the − removes one.
+ * With `single`, it's just on/off (Myself).
+ */
+const CountChip = ({
+  label,
+  count,
+  onAdd,
+  onRemove,
+  single = false,
+}: {
+  label: string;
+  count: number;
+  onAdd: () => void;
+  onRemove: () => void;
+  single?: boolean;
+}) => {
+  const on = count > 0;
+  return (
+    <Chip
+      label={label}
+      clickable
+      color="primary"
+      variant={on ? "filled" : "outlined"}
+      onClick={onAdd}
+      icon={single && on ? <CheckIcon /> : undefined}
+      avatar={on && !single ? <Avatar>{count}</Avatar> : undefined}
+      onDelete={on ? onRemove : undefined}
+      deleteIcon={<RemoveCircleIcon titleAccess={`One less: ${label}`} />}
+      aria-label={on ? `${label}: ${count}` : `Add ${label}`}
+      sx={CHIP_SX}
+    />
+  );
+};
+
+/** Yes / No as two labels; the picked one fills in with a check mark. */
+const YesNoChips = ({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (v: "yes" | "no") => void;
+  label: string;
+}) => (
+  <Box role="group" aria-label={label} sx={CHIP_ROW_SX}>
+    {(["yes", "no"] as const).map((v) => {
+      const on = value === v;
+      return (
+        <Chip
+          key={v}
+          label={v === "yes" ? "Yes" : "No"}
+          clickable
+          color="primary"
+          variant={on ? "filled" : "outlined"}
+          icon={on ? <CheckIcon /> : undefined}
+          onClick={() => onChange(v)}
+          aria-pressed={on}
+          sx={{ ...CHIP_SX, minWidth: 76 }}
+        />
+      );
+    })}
+  </Box>
+);
+
 
 const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const { t, i18n: { language } } = useTranslation();
   const { id } = useParams();
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   const occupantTypesList = [
     "Myself", "Spouse/Partner", "Friend", "Child",
@@ -148,9 +267,14 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const emailInvalid = emailTouched && !isValidEmail(email);
 
   const [occupantCounts, setOccupantCounts] = useState<Record<string, number>>(
-    () => draft.occupantCounts ?? occupantTypesList.reduce((acc, cur) => ({ ...acc, [cur]: 0 }), {})
+    // A new form starts with "Myself" picked: most applicants will live there.
+    () => draft.occupantCounts ?? occupantTypesList.reduce((acc, cur) => ({ ...acc, [cur]: cur === "Myself" ? 1 : 0 }), {})
   );
   const [occupantOtherText, setOccupantOtherText] = useState<string>(draft.occupantOtherText ?? "");
+  // The family members' line starts open when a saved draft already has some.
+  const [familyOpen, setFamilyOpen] = useState<boolean>(
+    () => FAMILY_OCCUPANTS.some(t => (draft.occupantCounts?.[t] || 0) > 0)
+  );
 
   // Date stepper — initialise to today so arrows feel immediate
   const today = new Date();
@@ -172,7 +296,9 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
   // Always start with two lease-holder rows
   const [leaseHolders, setLeaseHolders] = useState<LeaseHolder[]>(
-    () => draft.leaseHolders ?? [{ ...EMPTY_LEASE_HOLDER }, { ...EMPTY_LEASE_HOLDER }]
+    () => Array.isArray(draft.leaseHolders) && draft.leaseHolders.length
+      ? draft.leaseHolders.map(migrateLeaseHolder)
+      : [{ ...EMPTY_LEASE_HOLDER }, { ...EMPTY_LEASE_HOLDER }]
   );
 
   const [hasAnimals, setHasAnimals] = useState<string>(draft.hasAnimals ?? ""); // "" forces the user to pick yes/no
@@ -279,85 +405,86 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const [sending, setSending] = useState(false);
   const [website, setWebsite] = useState(""); // honeypot: real visitors never fill this
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (sending) return;
+  // Every check, in the order the questions appear. All problems are found at once so the
+  // form can mark every section that needs attention (in red), not just the first one.
+  const totalOccupants = Object.values(occupantCounts).reduce((a, b) => a + b, 0);
+  const validate = (): SectionErrors => {
+    const errors: SectionErrors = {};
 
-    if (!isValidEmail(email)) {
-      setEmailTouched(true);
-      showSnack("error", "Please enter a valid e-mail address.");
-      return;
+    if (!isValidEmail(email)) errors.email = "Please enter a valid e-mail address.";
+
+    if (totalOccupants < 1) {
+      errors.occupants = "Please add at least one occupant.";
+    } else if ((occupantCounts["Other"] || 0) > 0 && !occupantOtherText.trim()) {
+      errors.occupants = "Please describe the occupant(s) listed as \"Other\".";
     }
 
     if (!allDateSet) {
-      showSnack("error", "Please choose a requested move-in date — use the arrows to set Day, Month, and Year.");
-      return;
+      errors.moveIn = "Please choose a move-in date: use the arrows to set the day, month and year.";
+    } else {
+      // "Today" is fine whatever the time of day.
+      const selectedDate = new Date(dateYear!, dateMonth! - 1, dateDay!);
+      const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      if (selectedDate < todayMidnight) errors.moveIn = "The requested move-in date must be today or later.";
     }
 
-    // Reject move-in dates that land before today (stripped to midnight so a
-    // selection of "today" is valid regardless of the current time of day).
-    const selectedDate = new Date(dateYear!, dateMonth! - 1, dateDay!);
-    const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    if (selectedDate < todayMidnight) {
-      showSnack("error", "The requested move-in date must be today or later.");
-      return;
-    }
-
-    const totalOccupants = Object.values(occupantCounts).reduce((a, b) => a + b, 0);
-    if (totalOccupants < 1) {
-      showSnack("error", "Please add at least one occupant.");
-      return;
-    }
-
-    if ((occupantCounts["Other"] || 0) > 0 && !occupantOtherText.trim()) {
-      showSnack("error", "Please describe the occupant(s) listed as 'Other'.");
-      return;
-    }
-
-    if (!reasonForMove.trim()) {
-      showSnack("error", "Please enter a reason for the move.");
-      return;
-    }
+    if (!reasonForMove.trim()) errors.reason = "Please enter a reason for the move.";
 
     // At least one lease-holder must be fully filled (name + occupation). Any other
     // row the user started must also be complete. Yearly income stays optional.
     const startedLeaseHolders = leaseHolders.filter(
-      lh => lh.name.trim() || lh.occupation.trim() || lh.yearlyIncome.trim() || lh.linkWithApplicant.trim()
+      lh => lh.name.trim() || lh.occupation || lh.occupationOther.trim() || lh.yearlyIncome || lh.linkWithApplicant.trim()
     );
     const completeLeaseHolders = leaseHolders.filter(
-      lh => lh.name.trim() && lh.occupation.trim() &&
+      lh => lh.name.trim() && lh.occupation &&
+        (lh.occupation !== "Other" || lh.occupationOther.trim()) &&
         (lh.role !== "co-signer" || lh.linkWithApplicant.trim())
     );
     if (completeLeaseHolders.length < 1) {
-      showSnack("error", "Please fill in at least one lease-holder's information.");
-      return;
-    }
-    if (startedLeaseHolders.length > completeLeaseHolders.length) {
-      showSnack("error", "Each lease-holder row needs a name and an occupation (link with applicant is also required for co-signers).");
-      return;
+      errors.leaseHolders = "Please fill in at least one lease holder: name and occupation.";
+    } else if (startedLeaseHolders.length > completeLeaseHolders.length) {
+      errors.leaseHolders = "Each lease holder needs a name and an occupation (describe it if you picked \"Other\"; co-signers also need their link with you).";
     }
 
-    if (otherAnimalCount > 0 && !otherAnimalText.trim()) {
-      showSnack("error", "Please describe the other animals.");
-      return;
-    }
-
-    if (!hasAnimals) {
-      showSnack("error", "Please indicate whether any animals will live in with the occupants.");
-      return;
-    }
     const totalAnimals = dogCount + catCount + otherAnimalCount;
-    if (hasAnimals === "no" && totalAnimals > 0) {
-      showSnack("error", "You answered \"No\" to animals but added a dog, cat, or other animal. Please reconcile before submitting.");
-      return;
-    }
-    if (hasAnimals === "yes" && totalAnimals === 0) {
-      showSnack("error", "You answered \"Yes\" to animals — please indicate at least one dog, cat, or other animal.");
-      return;
+    if (!hasAnimals) {
+      errors.animals = "Please answer whether any animals will live in with the occupants.";
+    } else if (hasAnimals === "yes" && totalAnimals === 0) {
+      errors.animals = "You answered \"Yes\": please add at least one dog, cat or other animal.";
+    } else if (otherAnimalCount > 0 && !otherAnimalText.trim()) {
+      errors.animals = "Please describe the other animals.";
     }
 
-    if (!smokerAny) {
-      showSnack("error", "Please indicate whether any of the occupants are smokers.");
+    if (!smokerAny) errors.smokers = "Please answer whether any of the occupants are smokers.";
+
+    return errors;
+  };
+
+  // Shown once the applicant has tried to send; each section clears as soon as it's fixed.
+  const [showErrors, setShowErrors] = useState(false);
+  const errors: SectionErrors = showErrors ? validate() : {};
+  // A section with a problem: its question turns red and the problem is written under it.
+  const questionStyle = (k: SectionKey) => ({
+    color: errors[k] ? theme.palette.error.main : theme.palette.text.primary,
+    fontWeight: 600,
+  });
+  const errorNote = (k: SectionKey) => errors[k]
+    ? <Typography role="alert" sx={{ color: "error.main", fontSize: "0.85rem", fontWeight: 500 }}>{errors[k]}</Typography>
+    : null;
+
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (sending) return;
+
+    const found = validate();
+    const missing = SECTION_ORDER.filter(k => found[k]);
+    if (missing.length) {
+      setShowErrors(true);
+      setEmailTouched(true);
+      showSnack("error", missing.length === 1
+        ? found[missing[0]]!
+        : `Please complete the ${missing.length} sections marked in red.`);
+      document.getElementById(`booking-${missing[0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
 
@@ -404,16 +531,17 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
     // Only include lease-holders the applicant actually filled in. Income is optional.
     const leaseHoldersText = leaseHolders
-      .filter(lh => lh.name.trim() || lh.occupation.trim())
+      .filter(lh => lh.name.trim() || lh.occupation)
       .map((lh, i) => {
         const role = lh.role === "co-signer" ? "Co-signer" : "Tenant";
         const parts = [`  ${i + 1}. ${role}: ${lh.name.trim() || "(unnamed)"}`];
         if (lh.role === "co-signer" && lh.linkWithApplicant.trim()) {
           parts.push(`     Link with applicant: ${lh.linkWithApplicant.trim()}`);
         }
-        parts.push(`     Occupation: ${lh.occupation.trim() || "—"}`);
-        if (lh.yearlyIncome.trim()) {
-          parts.push(`     Approx. yearly income: ${lh.yearlyIncome.trim()}`);
+        const occupation = lh.occupation === "Other" ? `Other (${lh.occupationOther.trim()})` : lh.occupation;
+        parts.push(`     Occupation: ${occupation || "—"}`);
+        if (lh.yearlyIncome) {
+          parts.push(`     Yearly income: ${lh.yearlyIncome}`);
         }
         return parts.join("\n");
       })
@@ -430,7 +558,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       "Lease Holders":         "\n" + leaseHoldersText,
       "Animals":               animalLines.length ? "\n" + animalsBreakdown : "None",
       "Any Smokers?":          smokerAny === "yes" ? "Yes" : "No",
-      "Additional Notes":      additional.trim() || "(none)",
+      "Availability & Notes":  additional.trim() || "(none)",
       "Submitted At":          humanSubmittedAt,
     };
 
@@ -686,6 +814,8 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       <Box
         component="form"
         onSubmit={handleSubmit}
+        // Our own check marks every missed section at once; the browser's pop-ups stop at the first.
+        noValidate
         sx={{
           // Answers in brand orange (regular weight; only questions are bold).
           "& .MuiInputBase-input": { color: "primary.main" },
@@ -708,8 +838,8 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           style={{ position: "absolute", left: "-10000px", width: 1, height: 1, opacity: 0 }}
         />
 
-        <FormRow>
-          <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>
+        <FormRow id="booking-email">
+          <Typography style={questionStyle("email")}>
             1. <span style={{ textDecoration: "underline" }}>E-mail</span>{" "}
             <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
               (We will e-mail you to schedule a visit quickly after receiving this short form)
@@ -727,87 +857,88 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           />
         </FormRow>
 
-        <FormRow>
-          <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>
-            2. <span style={{ textDecoration: "underline" }}>Describe and include all occupants and their relationship</span>{" "}
+        <FormRow id="booking-occupants">
+          <Typography style={questionStyle("occupants")}>
+            2. <span style={{ textDecoration: "underline" }}>Select all occupants and their relationships</span>{" "}
             <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
               (People who will be <u>living</u> in the premises, co-signers will be added later)
             </span>
           </Typography>
           {(() => {
-            const topOccupantTypes = ["Myself", "Spouse/Partner", "Friend"];
-            const familyOccupantTypes = ["Child", "Mother", "Father", "Brother", "Sister", "Cousin"];
-            const otherOccupantTypes = ["Other"];
-
-            const renderOccupantCell = (type: string) => (
-              <Grid item xs={12} sm={6} md={4} key={type}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <Typography style={{ flex: 1 }}>{type}</Typography>
-                  <IconButton size="small" aria-label={`One less: ${type}`} sx={{ color: theme.palette.primary.main }} onClick={() => setOccupantCounts(prev => ({ ...prev, [type]: Math.max(0, prev[type] - 1) }))}>
-                    <RemoveIcon />
-                  </IconButton>
-                  <Typography sx={{ color: occupantCounts[type] > 0 ? "primary.main" : "text.primary" }}>{occupantCounts[type]}</Typography>
-                  <IconButton size="small" aria-label={`One more: ${type}`} sx={{ color: theme.palette.primary.main }} onClick={() => setOccupantCounts(prev => ({ ...prev, [type]: prev[type] + 1 }))}>
-                    <AddIcon />
-                  </IconButton>
-                </div>
-                {type === "Other" && occupantCounts["Other"] > 0 && (
-                  <TextField placeholder="Describe other occupants" value={occupantOtherText} onChange={(e) => setOccupantOtherText(e.target.value)} sx={{ marginTop: 1 }} />
-                )}
-              </Grid>
+            // Tap a label to add a person, tap again to add another (Myself is just on/off);
+            // the − on a selected label removes one. Family members sit under "Family member",
+            // which opens a second line and shows how many were picked there.
+            const addOne = (type: string) =>
+              setOccupantCounts(prev => ({
+                ...prev,
+                [type]: type === "Myself" ? (prev[type] ? 0 : 1) : (prev[type] || 0) + 1,
+              }));
+            const removeOne = (type: string) =>
+              setOccupantCounts(prev => ({ ...prev, [type]: Math.max(0, (prev[type] || 0) - 1) }));
+            const familyTotal = FAMILY_OCCUPANTS.reduce((sum, t) => sum + (occupantCounts[t] || 0), 0);
+            const occupantChip = (type: string) => (
+              <CountChip
+                key={type}
+                label={type}
+                count={occupantCounts[type] || 0}
+                onAdd={() => addOne(type)}
+                onRemove={() => removeOne(type)}
+                single={type === "Myself"}
+              />
             );
-
-            // Sum of family counts — shown next to the "Family" label so users
-            // know at a glance how many family members they've added when collapsed.
-            const familyTotal = familyOccupantTypes.reduce((sum, t) => sum + (occupantCounts[t] || 0), 0);
 
             return (
-              <>
-                <Grid container spacing={1} sx={{ pl: 4 }}>
-                  {topOccupantTypes.map(renderOccupantCell)}
-                </Grid>
-
-                <Accordion
-                  disableGutters
-                  elevation={0}
-                  defaultExpanded={!isMobile}
-                  sx={{
-                    mt: 1,
-                    pl: 4,
-                    background: "transparent",
-                    "&::before": { display: "none" },
-                  }}
-                >
-                  <AccordionSummary
-                    expandIcon={<ExpandMoreIcon sx={{ color: "primary.main" }} />}
-                    sx={{ px: 0, minHeight: "unset" }}
-                  >
-                    <Typography sx={{ fontWeight: 600 }}>
-                      Family Member{familyTotal > 0 && (
-                        <Typography component="span" sx={{ ml: 0.75, color: "primary.main", fontWeight: 600 }}>
-                          ({familyTotal})
-                        </Typography>
-                      )}
-                    </Typography>
-                  </AccordionSummary>
-                  <AccordionDetails sx={{ px: 0, pt: 0, pb: 1.5 }}>
-                    <Grid container spacing={1} sx={{ pl: 2 }}>
-                      {familyOccupantTypes.map(renderOccupantCell)}
-                    </Grid>
-                  </AccordionDetails>
-                </Accordion>
-
-                <Grid container spacing={1} sx={{ pl: 4 }}>
-                  {otherOccupantTypes.map(renderOccupantCell)}
-                </Grid>
-              </>
+              <Box sx={ANSWER_STACK_SX}>
+                <Box sx={CHIP_ROW_SX}>
+                  {MAIN_OCCUPANTS.map(occupantChip)}
+                  <Chip
+                    label="Family member"
+                    clickable
+                    color="primary"
+                    variant={familyTotal > 0 ? "filled" : "outlined"}
+                    onClick={() => setFamilyOpen(o => !o)}
+                    avatar={familyTotal > 0 ? <Avatar>{familyTotal}</Avatar> : undefined}
+                    onDelete={() => setFamilyOpen(o => !o)}
+                    deleteIcon={familyOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                    aria-expanded={familyOpen}
+                    aria-label={`Family member${familyTotal ? `: ${familyTotal}` : ""}, ${familyOpen ? "hide" : "show"} choices`}
+                    sx={CHIP_SX}
+                  />
+                </Box>
+                {familyOpen && (
+                  <Box sx={{ ...CHIP_ROW_SX, p: "10px", borderRadius: 2, bgcolor: "action.hover" }}>
+                    {FAMILY_OCCUPANTS.map(occupantChip)}
+                  </Box>
+                )}
+                <Box sx={CHIP_ROW_SX}>
+                  {occupantChip("Other")}
+                </Box>
+                <Typography sx={{ fontSize: "0.85rem", color: "text.secondary" }}>
+                  {totalOccupants > 0 && (
+                    <Box component="span" sx={{ color: "primary.main", fontWeight: 600 }}>
+                      {totalOccupants} occupant{totalOccupants > 1 ? "s" : ""}.{" "}
+                    </Box>
+                  )}
+                  Tap a label to add a person, tap again to add another, − to remove one.
+                </Typography>
+                {(occupantCounts["Other"] || 0) > 0 && (
+                  <TextField
+                    fullWidth
+                    placeholder="Describe other occupants"
+                    value={occupantOtherText}
+                    onChange={(e) => setOccupantOtherText(e.target.value)}
+                    error={!!errors.occupants && !occupantOtherText.trim()}
+                  />
+                )}
+              </Box>
             );
           })()}
+          {errorNote("occupants")}
         </FormRow>
 
         {/* Date picker with left/right arrow steppers */}
-        <FormRow>
-          <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>
+        <FormRow id="booking-moveIn">
+          <Typography style={questionStyle("moveIn")}>
             3. <span style={{ textDecoration: "underline" }}>Requested moving date</span>{" "}
             <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>(Earliest move-in date possible)</span>
           </Typography>
@@ -831,16 +962,18 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               onIncrement={() => setDateYear(y => y === null ? today.getFullYear() : y + 1)}
             />
           </Box>
+          {errorNote("moveIn")}
         </FormRow>
 
-        <FormRow>
-          <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>4. <span style={{ textDecoration: "underline" }}>What is the reason for the move?</span></Typography>
-          <TextField value={reasonForMove} onChange={(e) => setReasonForMove(e.target.value)} multiline rows={2} />
+        <FormRow id="booking-reason">
+          <Typography style={questionStyle("reason")}>4. <span style={{ textDecoration: "underline" }}>What is the reason for the move?</span></Typography>
+          <TextField value={reasonForMove} onChange={(e) => setReasonForMove(e.target.value)} multiline rows={2} error={!!errors.reason} />
+          {errorNote("reason")}
         </FormRow>
 
         {/* Lease-holders: role dropdown first, then name / occupation / income on one line */}
-        <FormRow>
-          <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>
+        <FormRow id="booking-leaseHolders">
+          <Typography style={questionStyle("leaseHolders")}>
             5. <span style={{ textDecoration: "underline" }}>Who will sign the lease?</span>{" "}
             <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
               (List all signing tenants and co-signers, if any)
@@ -855,11 +988,11 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               const roleLabel = lh.role === "tenant" ? "Tenant" : "Co-signer";
               const numberedLabel = `${roleLabel} ${counts[lh.role]}`;
               return (
-            <Box key={index} sx={{ mb: 1.5 }}>
-              <Typography sx={{ fontWeight: 600, fontSize: "0.95rem", mb: 0.5 }}>
+            <Box key={index} sx={ANSWER_STACK_SX}>
+              <Typography sx={{ fontWeight: 600, fontSize: "0.95rem", lineHeight: 1.3 }}>
                 {numberedLabel}
               </Typography>
-              <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+              <Box sx={{ display: "flex", gap: ANSWER_GAP, alignItems: "center", flexWrap: "wrap" }}>
                 {/* Role dropdown — leftmost */}
                 <Select
                   size="small"
@@ -878,20 +1011,29 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                   onChange={(e) => updateLeaseHolder(index, "name", e.target.value)}
                   sx={{ flex: 2, minWidth: 110 }}
                 />
-                <TextField
+                <Select
                   size="small"
-                  placeholder="Occupation"
+                  displayEmpty
                   value={lh.occupation}
                   onChange={(e) => updateLeaseHolder(index, "occupation", e.target.value)}
-                  sx={{ flex: 2, minWidth: 140 }}
-                />
-                <TextField
+                  renderValue={(v) => v || <span style={{ opacity: 0.65 }}>Occupation</span>}
+                  inputProps={{ "aria-label": `${numberedLabel} occupation` }}
+                  sx={{ flex: 2, minWidth: 170 }}
+                >
+                  {OCCUPATIONS.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}
+                </Select>
+                <Select
                   size="small"
-                  placeholder="Approx. yearly income"
+                  displayEmpty
                   value={lh.yearlyIncome}
                   onChange={(e) => updateLeaseHolder(index, "yearlyIncome", e.target.value)}
-                  sx={{ flex: 1.5, minWidth: 120 }}
-                />
+                  renderValue={(v) => v || <span style={{ opacity: 0.65 }}>Yearly income</span>}
+                  inputProps={{ "aria-label": `${numberedLabel} yearly income` }}
+                  sx={{ flex: 2, minWidth: 170 }}
+                >
+                  {lh.yearlyIncome && <MenuItem value=""><em>Not specified</em></MenuItem>}
+                  {INCOME_RANGES.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
+                </Select>
                 {/* Only show remove on entries beyond the first two */}
                 {index >= 2 && (
                   <IconButton
@@ -905,6 +1047,17 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 )}
               </Box>
 
+              {/* Their own words when the occupation isn't in the list */}
+              {lh.occupation === "Other" && (
+                <TextField
+                  size="small"
+                  fullWidth
+                  placeholder="Describe the occupation"
+                  value={lh.occupationOther}
+                  onChange={(e) => updateLeaseHolder(index, "occupationOther", e.target.value)}
+                />
+              )}
+
               {/* Link with applicant — shown only when co-signer is selected */}
               {lh.role === "co-signer" && (
                 <TextField
@@ -913,7 +1066,6 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                   placeholder="Link with applicant (parent, friend, relative, etc.)"
                   value={lh.linkWithApplicant}
                   onChange={(e) => updateLeaseHolder(index, "linkWithApplicant", e.target.value)}
-                  sx={{ mt: 0.75 }}
                 />
               )}
             </Box>
@@ -923,23 +1075,26 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           <Button
             startIcon={<AddIcon />}
             onClick={() => setLeaseHolders(prev => [...prev, { ...EMPTY_LEASE_HOLDER }])}
-            sx={{ textTransform: "none", alignSelf: "flex-start", mt: 0.5 }}
+            sx={{ textTransform: "none", alignSelf: "flex-start" }}
           >
             Add Tenant or Co-signer
           </Button>
+          {errorNote("leaseHolders")}
         </FormRow>
 
-        <FormRow>
-          <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>
-            6. <span style={{ textDecoration: "underline" }}>Will any animals live in with the occupants?</span>
+        <FormRow id="booking-animals">
+          <Typography style={questionStyle("animals")}>
+            6. <span style={{ textDecoration: "underline" }}>Will any animals live in with the occupants?</span>{" "}
+            <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
+              (Add ALL animals that would live in the unit)
+            </span>
           </Typography>
-          <RadioGroup
-            row
+          <YesNoChips
+            label="Animals"
             value={hasAnimals}
-            onChange={(e) => {
-              const v = e.target.value;
+            onChange={(v) => {
               setHasAnimals(v);
-              // Reset counters when the user says "No" so there can be no conflict.
+              // Clear the animals when the answer is "No" so there can be no conflict.
               if (v === "no") {
                 setDogCount(0);
                 setCatCount(0);
@@ -947,50 +1102,50 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 setOtherAnimalText("");
               }
             }}
-          >
-            <FormControlLabel value="yes" control={<Radio size="small" />} label="Yes" />
-            <FormControlLabel value="no" control={<Radio size="small" />} label="No" />
-          </RadioGroup>
+          />
           {hasAnimals === "yes" && (
             <>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingLeft: 32 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                  <Typography style={{ width: 60 }}>Dog</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One less dog" onClick={() => setDogCount(Math.max(0, dogCount - 1))}><RemoveIcon /></IconButton>
-                  <Typography sx={{ color: dogCount > 0 ? "primary.main" : "text.primary" }}>{dogCount}</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One more dog" onClick={() => setDogCount(dogCount + 1)}><AddIcon /></IconButton>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                  <Typography style={{ width: 60 }}>Cat</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One less cat" onClick={() => setCatCount(Math.max(0, catCount - 1))}><RemoveIcon /></IconButton>
-                  <Typography sx={{ color: catCount > 0 ? "primary.main" : "text.primary" }}>{catCount}</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One more cat" onClick={() => setCatCount(catCount + 1)}><AddIcon /></IconButton>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                  <Typography style={{ width: 60 }}>Other</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One less other animal" onClick={() => setOtherAnimalCount(Math.max(0, otherAnimalCount - 1))}><RemoveIcon /></IconButton>
-                  <Typography sx={{ color: otherAnimalCount > 0 ? "primary.main" : "text.primary" }}>{otherAnimalCount}</Typography>
-                  <IconButton size="small" sx={{ color: theme.palette.primary.main }} aria-label="One more other animal" onClick={() => setOtherAnimalCount(otherAnimalCount + 1)}><AddIcon /></IconButton>
-                </div>
-              </div>
+              <Box sx={CHIP_ROW_SX}>
+                <CountChip label="Dog" count={dogCount} onAdd={() => setDogCount(n => n + 1)} onRemove={() => setDogCount(n => Math.max(0, n - 1))} />
+                <CountChip label="Cat" count={catCount} onAdd={() => setCatCount(n => n + 1)} onRemove={() => setCatCount(n => Math.max(0, n - 1))} />
+                <CountChip label="Other" count={otherAnimalCount} onAdd={() => setOtherAnimalCount(n => n + 1)} onRemove={() => setOtherAnimalCount(n => Math.max(0, n - 1))} />
+              </Box>
+              <Typography sx={{ fontSize: "0.85rem", color: "text.secondary" }}>
+                Tap a label to add an animal, tap again to add another, − to remove one.
+              </Typography>
               {otherAnimalCount > 0 && (
-                <TextField placeholder="Describe other animals" value={otherAnimalText} onChange={(e) => setOtherAnimalText(e.target.value)} />
+                <TextField
+                  placeholder="Describe other animals"
+                  value={otherAnimalText}
+                  onChange={(e) => setOtherAnimalText(e.target.value)}
+                  error={!!errors.animals && !otherAnimalText.trim()}
+                />
               )}
             </>
           )}
+          {errorNote("animals")}
+        </FormRow>
+
+        <FormRow id="booking-smokers">
+          <Typography style={questionStyle("smokers")}>7. <span style={{ textDecoration: "underline" }}>Are any of the occupants smokers?</span></Typography>
+          <YesNoChips label="Smokers" value={smokerAny} onChange={setSmokerAny} />
+          {errorNote("smokers")}
         </FormRow>
 
         <FormRow>
-          <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>7. <span style={{ textDecoration: "underline" }}>Are any of the occupants smokers?</span></Typography>
-          <RadioGroup row value={smokerAny} onChange={(e) => setSmokerAny(e.target.value)}>
-            <FormControlLabel value="yes" control={<Radio />} label="Yes" />
-            <FormControlLabel value="no" control={<Radio />} label="No" />
-          </RadioGroup>
-        </FormRow>
-
-        <FormRow>
-          <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>8. <span style={{ textDecoration: "underline" }}>Additional information, details or questions?</span></Typography>
-          <TextField value={additional} onChange={(e) => setAdditional(e.target.value)} multiline rows={4} />
+          <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>
+            8. <span style={{ textDecoration: "underline" }}>Availability and anything else</span>{" "}
+            <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
+              (Preferred dates and times for a visit, any financial help, questions)
+            </span>
+          </Typography>
+          <TextField
+            value={additional}
+            onChange={(e) => setAdditional(e.target.value)}
+            multiline
+            rows={4}
+            placeholder={"e.g. Weekdays on my lunch break (12 to 1 p.m.) work best.\nMy parents help with the rent."}
+          />
         </FormRow>
 
         <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
