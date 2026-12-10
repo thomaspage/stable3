@@ -77,7 +77,7 @@ var EMAIL_LOG = {
 var VISITS = {
   name: 'Visit Requests',
   headers: ['Received At', 'Listing', 'Listing ID', 'Applicant Email', 'Move-In', 'Details', 'Owner Email',
-    'Confirmation', 'Language', 'ID'],
+    'Confirmation', 'Language', 'ID', 'Applicant Name'],
 };
 // Visit requests (all visitors together, and per applicant address).
 var VISIT_MAX_PER_HOUR_ = 30;
@@ -368,6 +368,7 @@ function handleVisit_(body, opts) {
     listingId: listingId,
     listingTitle: String(body.listingTitle || clean['Listing'] || listingId).slice(0, 200),
     email: email,
+    name: String(body.applicantName || '').replace(/["\\<>\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60),
     moveIn: /^\d{4}-\d{2}-\d{2}$/.test(String(body.moveIn)) ? String(body.moveIn) : '',
     moveInText: clean['Requested Move-In'] || '',
     language: body.language === 'fr' ? 'fr' : 'en',
@@ -392,6 +393,7 @@ function handleVisit_(body, opts) {
       'Confirmation': fromAddr >= VISIT_CONFIRM_MAX_PER_ADDRESS_ ? 'skipped: too many from this address' : 'waiting',
       'Language': visit.language,
       'ID': visit.id,
+      'Applicant Name': safeCell_(visit.name),
     }]);
     row = readTable_(VISITS).rows.filter(function (r) { return String(r['ID']) === visit.id; })[0];
   } finally {
@@ -452,6 +454,7 @@ function visitFromRow_(r) {
     listingId: String(r['Listing ID']),
     listingTitle: String(r['Listing']).replace(/^'/, '').replace(/^\[Test\] /, ''),
     email: String(r['Applicant Email']),
+    name: String(r['Applicant Name'] || '').replace(/^'/, ''),
     moveIn: '',
     moveInText: String(r['Move-In']).replace(/^'/, ''),
     language: String(r['Language'] || 'en'),
@@ -464,63 +467,112 @@ function visitDetailsText_(fields) {
   return Object.keys(fields).map(function (k) { return k + ': ' + String(fields[k]).replace(/^\n/, ''); }).join('\n');
 }
 
-/** "New visit request" email to you. Reply-To is the applicant, so you can answer directly. */
+/**
+ * The answers as a two-column table (label | answer), the same in both visit emails.
+ * skip: labels left out (the confirmation drops the unit's details and repeated info).
+ */
+function visitTable_(fields, skip) {
+  skip = skip || [];
+  var rows = Object.keys(fields).filter(function (k) { return skip.indexOf(k) < 0; }).map(function (k) {
+    // Multi-line answers (occupants, lease holders) start on their own line on the website.
+    var v = String(fields[k]).replace(/^\n/, '').replace(/^ {2}/gm, '');
+    var cell = /^https?:\/\/\S+$/.test(v)
+      ? '<a href="' + esc_(v) + '" style="color:' + BRAND_COLOR_ + '">Open the map</a>'
+      : esc_(v);
+    return '<tr><td style="padding:9px 10px;border-bottom:1px solid #eeeeee;color:#777;font-size:13px;line-height:1.45;' +
+      'vertical-align:top;width:38%">' + esc_(k) + '</td>' +
+      '<td style="padding:9px 10px;border-bottom:1px solid #eeeeee;color:#222;font-size:14px;line-height:1.45;' +
+      'vertical-align:top;white-space:pre-wrap">' + cell + '</td></tr>';
+  }).join('');
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="text-align:left">' +
+    rows + '</table>';
+}
+
+/** Link to the Visit Requests tab (blank where the sheet isn't reachable, e.g. email previews). */
+function visitsSheetUrl_() {
+  try {
+    return spreadsheet_().getUrl().replace(/\/edit.*$/, '/edit') + '#gid=' + getSheet_(VISITS).getSheetId();
+  } catch (err) {
+    return '';
+  }
+}
+
+/** "2027-02-01" → "Feb 1, 2027" (short, for subjects); falls back to the website's text. */
+function shortMoveIn_(visit) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(visit.moveIn || '');
+  if (!m) return visit.moveInText || '';
+  return MONTHS_[Number(m[2]) - 1].slice(0, 3) + ' ' + Number(m[3]) + ', ' + m[1];
+}
+
+/**
+ * "New visit request" email to you. The sender shows the applicant's name ("Alex Martin via
+ * STABL3"), so requests are easy to tell apart in your inbox; replying writes to the applicant.
+ */
 function sendVisitOwnerEmail_(visit, opts) {
   opts = opts || {};
   var c = cfg_();
-  var rowsHtml = Object.keys(visit.fields).map(function (k) {
-    var v = String(visit.fields[k]).replace(/^\n/, '');
-    var link = /^https?:\/\//.test(v) ? '<a href="' + esc_(v) + '" style="color:' + BRAND_COLOR_ + '">Open the map</a>' : '';
-    return '<tr><td style="padding:8px 10px;border-bottom:1px solid #eeeeee;color:#777;font-size:13px;vertical-align:top;' +
-      'white-space:nowrap">' + esc_(k) + '</td><td style="padding:8px 10px;border-bottom:1px solid #eeeeee;color:#222;' +
-      'font-size:14px;line-height:1.45;white-space:pre-wrap">' + (link || esc_(v)) + '</td></tr>';
-  }).join('');
+  var who = visit.name || visit.email;
   var url = c.siteUrl + '/listings/' + visit.listingId;
+  var sheetUrl = visitsSheetUrl_();
+  var moveIn = shortMoveIn_(visit);
   var rows =
-    headerRow_('New visit request', esc_(visit.email) + ' would like to visit ' + esc_(visit.listingTitle) + '.') +
-    '<tr><td style="padding:22px 20px 6px;font-family:' + FONT_ + '">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="text-align:left">' +
-    rowsHtml + '</table></td></tr>' +
-    sectionRow_('Reply to set up the visit', 'Replying to this email writes straight to ' + visit.email + '.',
+    headerRow_('New visit request', esc_(who) + (visit.name ? ' (' + esc_(visit.email) + ')' : '') +
+      ' would like to visit ' + esc_(visit.listingTitle) + '.') +
+    '<tr><td style="padding:22px 20px 0;font-family:' + FONT_ + '">' + visitTable_(visit.fields) + '</td></tr>' +
+    sectionRow_('Reply to set up the visit', 'Replying to this email writes straight to ' + who + '.',
       button_(url, 'View the unit', true));
+  var sheetLink = sheetUrl
+    ? '<a href="' + esc_(sheetUrl) + '" style="color:#777">Visit Requests</a>'
+    : 'Visit Requests';
   var footer = 'Sent by the Book a Visit form on ' +
     '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>. ' +
-    'Also saved in the Visit Requests tab of your notification sheet.';
+    'Also saved in the ' + sheetLink + ' tab of your notification sheet.';
   return sendMail_({
     to: c.visitsTo || reportTo_(),
-    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'Visit request: ' + visit.listingTitle +
-      (visit.moveInText ? ' · move-in ' + visit.moveInText : ''),
+    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'Visit request from ' + who + ' · ' +
+      visit.listingTitle + (moveIn ? ' · ' + moveIn : ''),
     htmlBody: layout_(rows, footer),
-    body: 'New visit request for ' + visit.listingTitle + '\n\n' + visitDetailsText_(visit.fields) +
-      '\n\nReply to this email to answer ' + visit.email + ' directly.\n' + url,
-    name: c.senderName + ' website',
+    body: 'New visit request from ' + who + (visit.name ? ' (' + visit.email + ')' : '') + ' for ' + visit.listingTitle +
+      '\n\n' + visitDetailsText_(visit.fields) + '\n\nReply to this email to answer ' + who + ' directly.\n' + url +
+      (sheetUrl ? '\nVisit Requests: ' + sheetUrl : ''),
+    name: (visit.name ? visit.name + ' via ' : '') + c.senderName,
     replyTo: visit.email,
   }, 'visit', opts);
 }
 
-/** "We got your visit request" email to the applicant. */
+// What the applicant's copy leaves out: the unit's details and what they already know.
+var VISIT_CONFIRMATION_SKIP_ = ['Listing', 'Location', 'Applicant Email', 'Submitted At'];
+
+/** "We received your visit request" email to the applicant, with a summary of their answers. */
 function sendVisitConfirmation_(visit, opts) {
   opts = opts || {};
   var c = cfg_();
   var url = c.siteUrl + '/listings/' + visit.listingId;
-  var summary = 'Requested move-in: ' + (visit.moveInText || '—') + '.';
+  var intro = 'We will reply to your email as soon as possible to set up a time to visit ' + visit.listingTitle + '.';
+  var question = 'Questions or forgot to add something?';
   var rows =
-    headerRow_('We got your visit request!', 'Thanks! We\'ll email you shortly to set up a time to visit ' +
-      esc_(visit.listingTitle) + '.') +
+    headerRow_('We received your visit request!', esc_(intro)) +
     '<tr><td align="center" style="padding:22px 24px 0;font-family:' + FONT_ + '">' +
     button_(url, 'View the unit') +
     '</td></tr>' +
-    sectionRow_('Your request', summary + ' Something to add or change? Just reply to this email.');
+    sectionRow_('Your profile & request', 'Here is what you sent us.') +
+    '<tr><td style="padding:0 20px;font-family:' + FONT_ + '">' +
+    visitTable_(visit.fields, VISIT_CONFIRMATION_SKIP_) + '</td></tr>' +
+    '<tr><td align="center" style="padding:24px 24px 30px;font-family:' + FONT_ + '">' +
+    '<p style="margin:0;font-size:16px;font-weight:bold;color:#222">Thank you!</p></td></tr>';
   var footer = 'You received this email because you requested a visit on ' +
     '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>.<br><br>' +
-    senderLine_();
+    senderLine_(question);
+  var summaryText = Object.keys(visit.fields)
+    .filter(function (k) { return VISIT_CONFIRMATION_SKIP_.indexOf(k) < 0; })
+    .map(function (k) { return k + ': ' + String(visit.fields[k]).replace(/^\n/, ''); }).join('\n');
   return sendMail_({
     to: visit.test ? reportTo_() : visit.email,
-    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'We got your visit request: ' + visit.listingTitle,
+    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'We received your visit request: ' + visit.listingTitle,
     htmlBody: layout_(rows, footer),
-    body: 'We got your visit request!\n\nThanks! We\'ll email you shortly to set up a time to visit ' +
-      visit.listingTitle + '.\n\n' + summary + '\n\nView the unit: ' + url +
-      '\n\n--\nYou received this email because you requested a visit on ' + c.siteUrl + '.\n\n' + senderText_(),
+    body: 'We received your visit request!\n\n' + intro + '\n\nView the unit: ' + url +
+      '\n\nYour profile & request:\n' + summaryText + '\n\nThank you!' +
+      '\n\n--\nYou received this email because you requested a visit on ' + c.siteUrl + '.\n\n' + senderText_(question),
     name: c.senderName,
     replyTo: c.replyTo,
   }, 'visit', opts);
@@ -950,16 +1002,16 @@ function subscriberFooter_(sub) {
  * "Questions?" / "Just reply to this email." on two lines (+ the mailing address if set). The
  * website is already linked in the line above in every footer.
  */
-function senderLine_() {
+function senderLine_(question) {
   var c = cfg_();
-  return '<strong style="color:#555">Questions?</strong><br>Just reply to this email.' +
+  return '<strong style="color:#555">' + esc_(question || 'Questions?') + '</strong><br>Just reply to this email.' +
     (c.mailingAddress ? '<br><br>' + esc_(c.mailingAddress) : '');
 }
 
 /** Plain-text version of senderLine_. */
-function senderText_() {
+function senderText_(question) {
   var c = cfg_();
-  return 'Questions?\nJust reply to this email.' + (c.mailingAddress ? '\n\n' + c.mailingAddress : '');
+  return (question || 'Questions?') + '\nJust reply to this email.' + (c.mailingAddress ? '\n\n' + c.mailingAddress : '');
 }
 
 function sendWelcomeEmail_(sub, opts) {
@@ -1871,6 +1923,13 @@ function getSheet_(def) {
   if (sh.getLastRow() === 0) {
     sh.getRange(1, 1, 1, def.headers.length).setValues([def.headers]).setFontWeight('bold');
     sh.setFrozenRows(1);
+  } else {
+    // A column added to the code later: added at the end of an existing tab.
+    var have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String);
+    var missing = def.headers.filter(function (h) { return have.indexOf(h) < 0; });
+    if (missing.length) {
+      sh.getRange(1, have.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
+    }
   }
   return sh;
 }

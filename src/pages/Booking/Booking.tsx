@@ -9,9 +9,7 @@ import {
   AlertColor,
   Button,
   Dialog,
-  DialogActions,
   DialogContent,
-  DialogTitle,
   TextField,
   Typography,
   RadioGroup,
@@ -459,6 +457,11 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           listingId: id,
           listingTitle,
           email: email.trim(),
+          // Shown as the sender of the request email you receive (first tenant's name).
+          applicantName: (
+            leaseHolders.find((lh) => lh.role === "tenant" && lh.name.trim()) ||
+            leaseHolders.find((lh) => lh.name.trim())
+          )?.name.trim(),
           moveIn: `${dateYear}-${String(dateMonth).padStart(2, "0")}-${String(dateDay).padStart(2, "0")}`,
           language,
           fields: payload,
@@ -1015,40 +1018,38 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       </Snackbar>
 
       {/* Success dialog — opens after a successful submission */}
+      {/* Same spacing everywhere: 24 px between the blocks (text, separator, each button). */}
       <Dialog
         open={submitted}
         onClose={() => setSubmitted(false)}
         maxWidth="xs"
         fullWidth
-        PaperProps={{ sx: { borderRadius: 3, padding: "8px 4px 4px", borderTop: "6px solid", borderColor: "primary.main" } }}
+        aria-labelledby="visit-sent-title"
+        PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
       >
-        <DialogTitle sx={{ textAlign: "center", pb: 1 }}>
-          <CheckCircleOutline sx={{ fontSize: 56, color: "primary.main", display: "block", mx: "auto", mb: 1 }} />
-          <Typography variant="h5" fontWeight={700}>Visit request sent</Typography>
-        </DialogTitle>
-        <DialogContent sx={{ textAlign: "center", pb: 1 }}>
-          <Typography variant="body1" color="text.secondary">
-            We'll be in touch shortly to schedule your visit time.
-          </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
-            Please <u>monitor your inbox</u> (and spam folder, just in case) for our reply.
-          </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
+        <DialogContent sx={{ textAlign: "center", px: { xs: 3, sm: 4 }, pt: 4, pb: 4 }}>
+          <CheckCircleOutline sx={{ fontSize: 56, color: "primary.main", display: "block", mx: "auto", mb: 1.5 }} />
+          <Typography id="visit-sent-title" variant="h5" component="h2" fontWeight={700}>
             Thank you!
           </Typography>
+          <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5 }}>
+            Your visit request was sent. We'll reply to your email as soon as possible to schedule your visit.
+          </Typography>
+          <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
+            Please keep an eye on your inbox (and spam folder, just in case).
+          </Typography>
 
-          <Box sx={{ mt: 2.5, pt: 2, borderTop: 1, borderColor: "divider" }}>
+          <Box sx={{ mt: 3, pt: 3, borderTop: 1, borderColor: "divider" }}>
             <Typography variant="body2" color="text.secondary">
               Want to hear about other units as they become available?
             </Typography>
             <GetNotifiedButton
               source="booking-confirmation"
               variant="outlined"
-              sx={{ mt: 1, borderRadius: 999, px: 2.5 }}
+              sx={{ mt: 1.5, borderRadius: 999, px: 2.5 }}
             />
           </Box>
-        </DialogContent>
-        <DialogActions sx={{ justifyContent: "center", pb: 2 }}>
+
           <Button
             variant="contained"
             size="large"
@@ -1058,11 +1059,11 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               if (id) navigate(`/listings/${id}`);
               else navigate("/listings");
             }}
-            sx={{ textTransform: "uppercase", minWidth: 160 }}
+            sx={{ mt: 3, textTransform: "uppercase", minWidth: 180 }}
           >
             Back to listing
           </Button>
-        </DialogActions>
+        </DialogContent>
       </Dialog>
     </BookingContainer>
   );

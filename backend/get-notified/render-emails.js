@@ -119,7 +119,7 @@ function makeContext(captured) {
 /** A made-up visit request, shaped like the website sends it. */
 function sampleVisit(listing) {
   return {
-    id: 'preview', listingId: listing.sys.id, listingTitle: listing.title, email: 'applicant@example.com',
+    id: 'preview', listingId: listing.sys.id, listingTitle: listing.title, email: 'applicant@example.com', name: 'Alex Martin',
     moveIn: '2027-02-01', moveInText: 'Monday, February 1, 2027', language: 'en', test: false,
     fields: {
       'Listing': listing.title,
