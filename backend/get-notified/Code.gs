@@ -727,45 +727,45 @@ function subscriberFooter_(sub) {
   var c = cfg_();
   return 'You are receiving this email because you signed up for availability alerts on ' +
     '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>.<br>' +
-    '<a href="' + esc_(c.siteUrl + '/stabl3.vcf') + '" style="color:#777">Add us to your contacts</a> · ' +
     '<a href="' + esc_(unsubscribeUrl_(sub['Token'])) + '" style="color:#777">Unsubscribe</a><br><br>' +
     senderLine_();
 }
 
 /**
  * Last lines of every email: replies go to REPLY_TO, so no email address is shown.
- * "Questions? Just reply to this email." + "STABL3" (+ mailing address if set). The website
- * is already linked in the line above in every footer.
+ * "Questions?" / "Just reply to this email." on two lines (+ the mailing address if set). The
+ * website is already linked in the line above in every footer.
  */
 function senderLine_() {
   var c = cfg_();
-  return '<strong style="color:#555">Questions? Just reply to this email.</strong><br>' +
-    esc_(c.senderName) + (c.mailingAddress ? ' · ' + esc_(c.mailingAddress) : '');
+  return '<strong style="color:#555">Questions?</strong><br>Just reply to this email.' +
+    (c.mailingAddress ? '<br><br>' + esc_(c.mailingAddress) : '');
 }
 
 /** Plain-text version of senderLine_. */
 function senderText_() {
   var c = cfg_();
-  return 'Questions? Just reply to this email.\n' + c.senderName + (c.mailingAddress ? ' · ' + c.mailingAddress : '');
+  return 'Questions?\nJust reply to this email.' + (c.mailingAddress ? '\n\n' + c.mailingAddress : '');
 }
 
 function sendWelcomeEmail_(sub, opts) {
   opts = opts || {};
   var c = cfg_();
-  var tip = contactTip_(sub['Email']);
+  // One short tip, for any email service: contacts are what keeps alerts in the main inbox.
+  var tip = 'Tip: add ' + fromAddress_() + ' to your contacts so our alerts land in your main inbox.';
   var rows =
     headerRow_("You're on the list!", 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes ' +
       'available, so you can be among the first to book a visit.') +
-    '<tr><td align="center" style="padding:22px 24px 0;font-family:' + FONT_ + '">' +
+    '<tr><td align="center" style="padding:22px 24px 30px;font-family:' + FONT_ + '">' +
     button_(c.siteUrl + '/listings', 'Browse our listings') +
-    '</td></tr>' +
-    tip.rows;
+    '<p style="margin:18px 0 0;font-size:13px;line-height:1.5;color:#777">' + esc_(tip) + '</p>' +
+    '</td></tr>';
   return sendMail_({
     to: sub['Email'],
     subject: (opts.subjectPrefix || '') + "You're on the STABL3 availability list",
     htmlBody: layout_(rows, subscriberFooter_(sub)),
     body: "You're on the list!\n\nThanks for signing up. We'll email you as soon as a STABL3 unit becomes " +
-      'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings\n\n' + tip.text + footerText_(sub),
+      'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings\n\n' + tip + footerText_(sub),
     name: c.senderName,
     replyTo: c.replyTo,
     unsubscribeUrl: unsubscribeUrl_(sub['Token']),
@@ -776,49 +776,6 @@ function sendWelcomeEmail_(sub, opts) {
 function fromAddress_() {
   var c = cfg_();
   return c.resendKey && c.resendFrom ? c.resendFrom : Session.getEffectiveUser().getEmail();
-}
-
-/**
- * "Make sure you get our alerts" block of the welcome email: how to keep our emails out of
- * Promotions / Junk, written for the subscriber's own email service (guessed from the end of
- * their address), plus a contact card to add us in one tap (stabl3.ca/stabl3.vcf).
- */
-function contactTip_(email) {
-  var c = cfg_();
-  var from = fromAddress_();
-  var domain = String(email || '').toLowerCase().split('@')[1] || '';
-  var tip;
-  if (/^(gmail|googlemail)\.com$/.test(domain)) {
-    tip = 'Gmail sometimes files emails like ours under Promotions. To get our alerts in your main inbox, ' +
-      'add ' + from + ' to your contacts (click our name at the top of this email, then Add to contacts). ' +
-      'If one of our emails lands in Promotions, move it to Primary (drag it to the Primary tab; on your ' +
-      'phone: ⋮ → Move to → Primary), and Gmail will remember.';
-  } else if (/^(outlook|hotmail|live|msn)\.[a-z.]+$/.test(domain)) {
-    tip = 'Outlook sometimes puts new senders in Junk or Other. To get our alerts in your Focused inbox, add ' +
-      from + ' to your Safe senders (Settings → Mail → Junk email → Safe senders) or to your contacts.';
-  } else if (/^(yahoo|ymail|rocketmail)\.[a-z.]+$/.test(domain)) {
-    tip = 'To make sure our alerts reach your inbox, add ' + from + ' to your contacts: click our name at ' +
-      'the top of this email, then Add to contacts.';
-  } else if (/^(icloud|me|mac)\.com$/.test(domain)) {
-    tip = 'To make sure our alerts reach your inbox, add ' + from + ' to your contacts: tap our name at the ' +
-      'top of this email, then Add to Contacts.';
-  } else {
-    tip = 'To make sure our alerts reach your inbox (and not spam or a promotions folder), add ' + from +
-      ' to your contacts.';
-  }
-  var card = c.siteUrl + '/stabl3.vcf';
-  return {
-    rows:
-      '<tr><td align="center" style="padding:26px 24px 30px;font-family:' + FONT_ + '">' +
-      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
-      '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
-      '<p style="margin:0 0 6px;font-size:16px;font-weight:bold;color:#222">Make sure you get our alerts</p>' +
-      '<p style="margin:0 0 14px;font-size:14px;line-height:1.5;color:#555">' + esc_(tip) + '</p>' +
-      button_(card, 'Add us to my contacts', true) +
-      '</td></tr></table>' +
-      '</td></tr>',
-    text: 'Make sure you get our alerts: ' + tip + '\nAdd us to your contacts: ' + card,
-  };
 }
 
 /**
@@ -850,7 +807,12 @@ function layout_(rows, footerHtml, preview) {
     '<tr><td align="center" style="padding:16px 12px 0;font-family:' + FONT_ + ';font-size:12px;line-height:1.5;color:#777">' +
     footerHtml +
     '</td></tr></table>' +
-    '</td></tr></table>'
+    '</td></tr></table>' +
+    // Invisible, different in every email: if Gmail still groups two of our emails (e.g. sent
+    // through Gmail, which can't add the X-Entity-Ref-ID header), the footer isn't identical,
+    // so Gmail doesn't fold it away behind "•••".
+    '<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;' +
+    'color:#f4f4f4;opacity:0">' + esc_(Utilities.getUuid()) + '</div>'
   );
 }
 
@@ -877,8 +839,7 @@ function darkPreview_(html) {
 function footerText_(sub) {
   var c = cfg_();
   return '\n\n--\nYou are receiving this email because you signed up for availability alerts on ' + c.siteUrl +
-    '.\nAdd us to your contacts: ' + c.siteUrl + '/stabl3.vcf' +
-    '\nUnsubscribe: ' + unsubscribeUrl_(sub['Token']) +
+    '.\nUnsubscribe: ' + unsubscribeUrl_(sub['Token']) +
     '\n\n' + senderText_();
 }
 
@@ -979,13 +940,14 @@ function sendViaResend_(msg, simulateError) {
     text: msg.body,
   };
   if (msg.replyTo) payload.reply_to = msg.replyTo;
+  // A unique ID per email: Gmail then never groups two of our emails into one conversation
+  // (which hides the repeated footer behind "•••").
+  payload.headers = { 'X-Entity-Ref-ID': Utilities.getUuid() };
   if (msg.unsubscribeUrl) {
     // Shows an "Unsubscribe" button at the top in Gmail, Yahoo, Apple Mail…: people use it
     // instead of "Report spam", which protects stabl3.ca's reputation.
-    payload.headers = {
-      'List-Unsubscribe': '<' + msg.unsubscribeUrl + '>',
-      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-    };
+    payload.headers['List-Unsubscribe'] = '<' + msg.unsubscribeUrl + '>';
+    payload.headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
   }
   var res = resendApi_('post', '/emails', payload);
   if (res.code === 429 && !/quota/i.test(res.body.name || '')) { // too fast: wait a second, try once more
