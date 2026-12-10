@@ -18,6 +18,7 @@ import { ArrowBack, CheckCircleOutline, Close, MoreHoriz, QrCode2, Send, Share }
 import { QRCodeSVG } from "qrcode.react";
 import { EXTERNAL_URLS } from "../../constants";
 import { track } from "../../analytics";
+import SpamWarning from "../SpamWarning";
 
 /** What the share window starts on: from the email's links (?share=email, ?share=messenger…). */
 export type ShareIntent = "open" | "copy" | "messenger" | "instagram" | "email";
@@ -481,11 +482,7 @@ const ShareButton = ({
             <Typography color="text.secondary" sx={{ mt: 1 }}>
               We emailed <strong>{toEmail.trim()}</strong> this unit, from you.
             </Typography>
-            {/* Emails from a new sender often land in spam (Outlook/Hotmail especially). */}
-            <Typography color="text.secondary" sx={{ mt: 1 }}>
-              Let your friend know it may land in their{" "}
-              <Box component="strong" sx={{ color: "text.primary" }}>spam or junk</Box> folder.
-            </Typography>
+            <SpamWarning>Let your friend know to check there and mark it as “Safe”.</SpamWarning>
             <Box sx={{ display: "flex", gap: 1, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
               <Button
                 variant="outlined"

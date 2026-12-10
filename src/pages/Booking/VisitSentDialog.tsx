@@ -1,6 +1,7 @@
 import { Box, Button, Dialog, DialogContent, Typography } from "@mui/material";
 import CheckCircleOutline from "@mui/icons-material/CheckCircleOutline";
 import GetNotifiedButton from "../../components/GetNotified";
+import SpamWarning from "../../components/SpamWarning";
 
 /**
  * "Thank you!" window shown after a visit request is sent (Book a Visit page). Also shown on
@@ -33,10 +34,7 @@ const VisitSentDialog = ({
       <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5 }}>
         Your visit request was sent. We'll reply to your email as soon as possible to schedule your visit.
       </Typography>
-      <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
-        Please keep an eye on your inbox, and your{" "}
-        <Box component="strong" sx={{ color: "text.primary" }}>spam</Box> folder just in case.
-      </Typography>
+      <SpamWarning>Check there for our confirmation email and mark it as “Safe”.</SpamWarning>
 
       <Box sx={{ mt: 3, pt: 3, borderTop: 1, borderColor: "divider" }}>
         <Typography variant="body2" color="text.secondary">

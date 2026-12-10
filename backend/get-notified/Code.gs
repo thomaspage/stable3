@@ -1028,11 +1028,11 @@ function sendWelcomeEmail_(sub, opts) {
   // One short tip, for any email service: contacts are what keeps alerts in the main inbox.
   // Same look as the "Know someone looking for a place?" section of the alerts.
   var tipTitle = '🔔 Don\'t miss an alert 🔔';
-  // New senders often land in spam (Outlook especially). A reply is the strongest "I know this
-  // sender" signal mail apps have, stronger than contacts, which few people add. Replies go to
-  // REPLY_TO (rentals@stabl3.ca → your Gmail). **…** is shown in bold.
-  var tip = 'Emails from a new sender often end up in **spam** or junk.\n' +
-    'Just reply **“hi”** to this email (or add ' + fromAddress_() + ' to your contacts)\n' +
+  // Same warning as the website's windows. Marking it "Safe" and a reply are the strongest
+  // "I know this sender" signals mail apps have (stronger than contacts, which few people
+  // add). Replies go to REPLY_TO (rentals@stabl3.ca → your Gmail). **…** is shown in bold.
+  var tip = '⚠️ Unfortunately, our emails are likely to land in **junk or spam**.\n' +
+    'If this one did, mark it as **“Safe”** and reply **“hi”** to this email\n' +
     'so our alerts reach your main inbox.';
   var rows =
     headerRow_("You're on the list!", 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes ' +

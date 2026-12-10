@@ -18,6 +18,7 @@ import { CheckCircleOutline, Close, NotificationsActive } from "@mui/icons-mater
 import { useTranslation } from "react-i18next";
 import { EXTERNAL_URLS } from "../../constants";
 import { track } from "../../analytics";
+import SpamWarning from "../SpamWarning";
 
 // Keep in sync with CONSENT_TEXT in backend/get-notified/Code.gs (CASL consent record).
 const CONSENT_TEXT =
@@ -164,6 +165,7 @@ const GetNotifiedButton = ({
               We'll email <strong>{email.trim()}</strong> as soon as a unit becomes available.
               You can unsubscribe at any time from any of our emails.
             </Typography>
+            <SpamWarning>Check there for our welcome email and mark it as “Safe”.</SpamWarning>
             <Button
               variant="contained"
               sx={{ mt: 3, borderRadius: 999, px: 4 }}

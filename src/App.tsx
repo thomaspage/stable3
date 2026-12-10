@@ -32,6 +32,7 @@ const TestPages = process.env.NODE_ENV === "development" ? lazy(() => import("./
 const PopupGallery = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/PopupGallery")) : null;
 const PopupView = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/PopupView")) : null;
 const TestModeBadge = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/TestModeBadge")) : null;
+const IgnorePasswordManagers = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/IgnorePasswordManagers")) : null;
 const devLinks: ApolloLink[] =
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   process.env.NODE_ENV === "development" ? [require("./dev/testMode").testModeLink] : [];
@@ -181,6 +182,11 @@ function App() {
           {TestModeBadge && (
             <Suspense fallback={null}>
               <TestModeBadge />
+            </Suspense>
+          )}
+          {IgnorePasswordManagers && (
+            <Suspense fallback={null}>
+              <IgnorePasswordManagers />
             </Suspense>
           )}
         </Router>
