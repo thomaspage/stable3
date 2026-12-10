@@ -97,6 +97,12 @@ var TOKEN_RE = /^[0-9a-f-]{36}$/i;
 function doPost(e) {
   var action = (e && e.parameter && e.parameter.action) || '';
   try {
+    // One-click unsubscribe (the "Unsubscribe" button Gmail, Yahoo… show at the top of the
+    // email, from the List-Unsubscribe header). Mail apps POST here; link scanners only
+    // ever GET, which still shows the confirm page (doGet).
+    if (action === 'unsubscribe') {
+      return ContentService.createTextOutput(confirmUnsubscribe(e.parameter.token) ? 'Unsubscribed.' : 'Unknown link.');
+    }
     if (action === 'contentful') return json_(handleContentfulWebhook_(e));
     var body = parseBody_(e);
     if (body && body.action === 'subscribe') return json_(handleSubscribe_(body));
@@ -520,6 +526,7 @@ function sendListingEmail_(sub, listing, opts) {
     body: heading + '\n' + intro + '\n\n' + u.text + footerText_(sub),
     name: c.senderName,
     replyTo: c.replyTo,
+    unsubscribeUrl: unsubscribeUrl_(sub['Token']),
   }, opts.kind || 'alert', opts);
 }
 
@@ -720,6 +727,7 @@ function subscriberFooter_(sub) {
   var c = cfg_();
   return 'You are receiving this email because you signed up for availability alerts on ' +
     '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>.<br>' +
+    '<a href="' + esc_(c.siteUrl + '/stabl3.vcf') + '" style="color:#777">Add us to your contacts</a> · ' +
     '<a href="' + esc_(unsubscribeUrl_(sub['Token'])) + '" style="color:#777">Unsubscribe</a><br><br>' +
     senderLine_();
 }
@@ -744,21 +752,73 @@ function senderText_() {
 function sendWelcomeEmail_(sub, opts) {
   opts = opts || {};
   var c = cfg_();
+  var tip = contactTip_(sub['Email']);
   var rows =
     headerRow_("You're on the list!", 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes ' +
       'available, so you can be among the first to book a visit.') +
-    '<tr><td align="center" style="padding:22px 24px 32px;font-family:' + FONT_ + '">' +
+    '<tr><td align="center" style="padding:22px 24px 0;font-family:' + FONT_ + '">' +
     button_(c.siteUrl + '/listings', 'Browse our listings') +
-    '</td></tr>';
+    '</td></tr>' +
+    tip.rows;
   return sendMail_({
     to: sub['Email'],
     subject: (opts.subjectPrefix || '') + "You're on the STABL3 availability list",
     htmlBody: layout_(rows, subscriberFooter_(sub)),
     body: "You're on the list!\n\nThanks for signing up. We'll email you as soon as a STABL3 unit becomes " +
-      'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings' + footerText_(sub),
+      'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings\n\n' + tip.text + footerText_(sub),
     name: c.senderName,
     replyTo: c.replyTo,
+    unsubscribeUrl: unsubscribeUrl_(sub['Token']),
   }, opts.kind || 'welcome', opts);
+}
+
+/** The address our alerts come from (what people should add to their contacts). */
+function fromAddress_() {
+  var c = cfg_();
+  return c.resendKey && c.resendFrom ? c.resendFrom : Session.getEffectiveUser().getEmail();
+}
+
+/**
+ * "Make sure you get our alerts" block of the welcome email: how to keep our emails out of
+ * Promotions / Junk, written for the subscriber's own email service (guessed from the end of
+ * their address), plus a contact card to add us in one tap (stabl3.ca/stabl3.vcf).
+ */
+function contactTip_(email) {
+  var c = cfg_();
+  var from = fromAddress_();
+  var domain = String(email || '').toLowerCase().split('@')[1] || '';
+  var tip;
+  if (/^(gmail|googlemail)\.com$/.test(domain)) {
+    tip = 'Gmail sometimes files emails like ours under Promotions. To get our alerts in your main inbox, ' +
+      'add ' + from + ' to your contacts (click our name at the top of this email, then Add to contacts). ' +
+      'If one of our emails lands in Promotions, move it to Primary (drag it to the Primary tab; on your ' +
+      'phone: ⋮ → Move to → Primary), and Gmail will remember.';
+  } else if (/^(outlook|hotmail|live|msn)\.[a-z.]+$/.test(domain)) {
+    tip = 'Outlook sometimes puts new senders in Junk or Other. To get our alerts in your Focused inbox, add ' +
+      from + ' to your Safe senders (Settings → Mail → Junk email → Safe senders) or to your contacts.';
+  } else if (/^(yahoo|ymail|rocketmail)\.[a-z.]+$/.test(domain)) {
+    tip = 'To make sure our alerts reach your inbox, add ' + from + ' to your contacts: click our name at ' +
+      'the top of this email, then Add to contacts.';
+  } else if (/^(icloud|me|mac)\.com$/.test(domain)) {
+    tip = 'To make sure our alerts reach your inbox, add ' + from + ' to your contacts: tap our name at the ' +
+      'top of this email, then Add to Contacts.';
+  } else {
+    tip = 'To make sure our alerts reach your inbox (and not spam or a promotions folder), add ' + from +
+      ' to your contacts.';
+  }
+  var card = c.siteUrl + '/stabl3.vcf';
+  return {
+    rows:
+      '<tr><td align="center" style="padding:26px 24px 30px;font-family:' + FONT_ + '">' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+      '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
+      '<p style="margin:0 0 6px;font-size:16px;font-weight:bold;color:#222">Make sure you get our alerts</p>' +
+      '<p style="margin:0 0 14px;font-size:14px;line-height:1.5;color:#555">' + esc_(tip) + '</p>' +
+      button_(card, 'Add us to my contacts', true) +
+      '</td></tr></table>' +
+      '</td></tr>',
+    text: 'Make sure you get our alerts: ' + tip + '\nAdd us to your contacts: ' + card,
+  };
 }
 
 /**
@@ -817,7 +877,8 @@ function darkPreview_(html) {
 function footerText_(sub) {
   var c = cfg_();
   return '\n\n--\nYou are receiving this email because you signed up for availability alerts on ' + c.siteUrl +
-    '.\nUnsubscribe: ' + unsubscribeUrl_(sub['Token']) +
+    '.\nAdd us to your contacts: ' + c.siteUrl + '/stabl3.vcf' +
+    '\nUnsubscribe: ' + unsubscribeUrl_(sub['Token']) +
     '\n\n' + senderText_();
 }
 
@@ -880,7 +941,11 @@ function sendMail_(msg, kind, opts) {
       var left = sim.gmailFull ? 0 : MailApp.getRemainingDailyQuota();
       if (left <= keep) { notes.push(sim.gmailFull ? 'Gmail full (test)' : 'Gmail: today\'s allowance used'); continue; }
       try {
-        MailApp.sendEmail(msg);
+        // Gmail can't add custom headers, so no one-click unsubscribe button through this
+        // channel (the unsubscribe link in the footer is still there).
+        var gmailMsg = {};
+        Object.keys(msg).forEach(function (k) { if (k !== 'unsubscribeUrl') gmailMsg[k] = msg[k]; });
+        MailApp.sendEmail(gmailMsg);
       } catch (err) {
         logEmail_(kind, msg, 'gmail', 'error', '', notes.concat([String((err && err.message) || err)]).join('; '));
         throw err;
@@ -914,6 +979,14 @@ function sendViaResend_(msg, simulateError) {
     text: msg.body,
   };
   if (msg.replyTo) payload.reply_to = msg.replyTo;
+  if (msg.unsubscribeUrl) {
+    // Shows an "Unsubscribe" button at the top in Gmail, Yahoo, Apple Mail…: people use it
+    // instead of "Report spam", which protects stabl3.ca's reputation.
+    payload.headers = {
+      'List-Unsubscribe': '<' + msg.unsubscribeUrl + '>',
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    };
+  }
   var res = resendApi_('post', '/emails', payload);
   if (res.code === 429 && !/quota/i.test(res.body.name || '')) { // too fast: wait a second, try once more
     Utilities.sleep(1100);
@@ -1030,7 +1103,7 @@ function runHealthCheck_(forceReport) {
   var canary = { status: 'not run' };
   var steps = [
     function () { problems = problems.concat(checkResendDeliveries_()); },
-    function () { canary = runCanary_(false); if (canary.problem) problems.push(canary.problem); },
+    function () { canary = runCanary_(false); problems = problems.concat(canary.problems || []); },
     function () { problems = problems.concat(checkGmailBounces_()); },
     function () { problems = problems.concat(checkQueues_(props, now)); },
   ];
@@ -1099,28 +1172,50 @@ function stopEmailing_(email, ev, kind) {
 }
 
 /**
- * Daily delivery check: an email from RESEND_FROM (through Resend) to CANARY_TO, an address
- * on your domain that ImprovMX forwards here. Then it's looked for in this Gmail, Spam
- * included. Proves the whole path: Resend → stabl3.ca's settings → ImprovMX → Gmail.
- * force: send a new one now (test page).
+ * Daily delivery check, two emails from RESEND_FROM through Resend, then looked for in this
+ * Gmail (Spam included) and filed away under the label STABL3-checks:
+ *   direct     → straight to REPORT_TO: the same path as emails to subscribers and
+ *                prospects. Landing in Spam here is a real warning.
+ *   forwarded  → to CANARY_TO (an address on your domain): proves that mail sent to
+ *                @stabl3.ca reaches you (GoDaddy settings → ImprovMX → Gmail). Your Gmail
+ *                filter keeps @stabl3.ca mail out of Spam, so only "missing" matters here.
+ * Each problem is reported once, when the check finishes. force: send a new one now.
  */
 function runCanary_(force) {
   var c = cfg_();
-  if (!c.resendKey || !c.resendFrom || !c.canaryTo) {
-    return { status: 'not set up yet (needs RESEND_API_KEY, RESEND_FROM and CANARY_TO)' };
-  }
+  if (!c.resendKey || !c.resendFrom) return { status: 'not set up yet (needs RESEND_API_KEY and RESEND_FROM)', problems: [] };
   var props = PropertiesService.getScriptProperties();
   var st = JSON.parse(props.getProperty('CANARY_STATE') || '{}');
+  if (st.result === 'pending' && !st.routes) st.result = 'replaced'; // one from before the two-route check
   var now = new Date();
   var tz = Session.getScriptTimeZone();
   var today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
-  var out = { status: st.result || 'none yet' };
+  var problems = [];
+  var sentAt = st.sentAt ? Utilities.formatDate(new Date(st.sentAt), tz, 'MMM d, h:mm a') : '';
 
   if (st.result === 'pending') {
     var minutes = Math.round((now - new Date(st.sentAt)) / 60000);
-    var found = findCanary_(st.id);
-    if (found) st.result = found.spam ? 'spam' : 'ok';
-    else if (minutes > CANARY_WAIT_MIN_) st.result = 'missing';
+    Object.keys(st.routes).forEach(function (route) {
+      if (st.routes[route] !== 'pending') return;
+      var found = findCanary_(st.id, route);
+      if (found) st.routes[route] = found.spam ? 'spam' : 'ok';
+      else if (minutes > CANARY_WAIT_MIN_) st.routes[route] = 'missing';
+      // Report the moment a route ends badly (so once).
+      if (route === 'direct' && st.routes[route] === 'spam') {
+        problems.push('The delivery check sent from ' + c.resendFrom + ' straight to this Gmail (' + sentAt +
+          ') landed in Spam. Your emails to subscribers and prospects may be going to spam too.');
+      } else if (route === 'direct' && st.routes[route] === 'missing') {
+        problems.push('The delivery check sent from ' + c.resendFrom + ' straight to this Gmail (' + sentAt +
+          ') never arrived. Resend or stabl3.ca\'s settings at GoDaddy may be blocking your emails.');
+      } else if (route === 'forwarded' && st.routes[route] === 'missing') {
+        problems.push('The delivery check sent to ' + c.canaryTo + ' (' + sentAt + ') never reached this Gmail. ' +
+          'Mail to @stabl3.ca (like rentals@) may not be reaching you: check ImprovMX and stabl3.ca\'s settings at GoDaddy.');
+      } else if (route === 'forwarded' && st.routes[route] === 'spam') {
+        problems.push('The delivery check sent to ' + c.canaryTo + ' landed in Spam: the Gmail filter that keeps ' +
+          '@stabl3.ca mail out of Spam may be missing.');
+      }
+    });
+    st.result = canaryOverall_(st.routes);
     if (st.result !== 'pending') {
       st.minutes = minutes;
       var hist = JSON.parse(props.getProperty('CANARY_HISTORY') || '[]');
@@ -1128,46 +1223,53 @@ function runCanary_(force) {
       props.setProperty('CANARY_HISTORY', JSON.stringify(hist.slice(-14)));
     }
     props.setProperty('CANARY_STATE', JSON.stringify(st));
-    out.status = st.result === 'pending' ? 'sent ' + minutes + ' min ago, not arrived yet' :
-      st.result === 'ok' ? 'arrived' + (found ? ' (within ' + minutes + ' min)' : '') : st.result;
-    if (st.result === 'missing') {
-      out.problem = 'The delivery check sent from ' + c.resendFrom + ' to ' + c.canaryTo + ' at ' +
-        Utilities.formatDate(new Date(st.sentAt), tz, 'MMM d, h:mm a') + ' never reached this Gmail. Something ' +
-        'between Resend, stabl3.ca\'s settings at GoDaddy, ImprovMX and Gmail is blocking email.';
-    } else if (st.result === 'spam') {
-      out.problem = 'The delivery check from ' + c.resendFrom + ' landed in Gmail\'s Spam folder. Emails from ' +
-        'your domain may be going to spam for others too.';
-    }
   }
 
   var hour = Number(Utilities.formatDate(now, tz, 'H'));
   if (st.result !== 'pending' && (force || (st.day !== today && hour >= CANARY_HOUR_))) {
     var id = Utilities.getUuid().slice(0, 8);
-    var r = sendViaResend_({
-      to: c.canaryTo,
-      subject: CANARY_SUBJECT_ + id,
-      body: 'Automatic delivery check from your website\'s email system. Nothing to do: it is filed away ' +
-        'automatically (label ' + CHECK_LABEL_ + ').',
-      htmlBody: '<p>Automatic delivery check from your website\'s email system. Nothing to do: it is filed ' +
-        'away automatically (label ' + CHECK_LABEL_ + ').</p>',
-      name: c.senderName + ' checks',
+    var targets = { direct: reportTo_() };
+    if (c.canaryTo) targets.forwarded = c.canaryTo;
+    var routes = {};
+    Object.keys(targets).forEach(function (route) {
+      var text = 'Automatic delivery check from your website\'s email system (' + route + '). Nothing to do: ' +
+        'it is filed away automatically under the label ' + CHECK_LABEL_ + '.';
+      var r = sendViaResend_({
+        to: targets[route],
+        subject: CANARY_SUBJECT_ + id + ' ' + route,
+        body: text,
+        htmlBody: '<p>' + esc_(text) + '</p>',
+        name: c.senderName + ' checks',
+      });
+      routes[route] = r.ok ? 'pending' : 'not sent';
+      if (!r.ok) problems.push('Resend refused the delivery check (' + route + '): ' + r.error);
     });
-    if (r.ok) {
-      st = { id: id, day: today, sentAt: now.toISOString(), result: 'pending' };
-      out.status = 'sent just now, checking for it in the next runs';
-      out.id = id;
-    } else {
-      st = { id: id, day: today, sentAt: now.toISOString(), result: 'not sent' };
-      out.status = 'not sent';
-      out.problem = 'Resend refused the delivery check: ' + r.error;
-    }
+    st = { id: id, day: today, sentAt: now.toISOString(), routes: routes, result: canaryOverall_(routes) };
     props.setProperty('CANARY_STATE', JSON.stringify(st));
   }
-  return out;
+  return { status: canaryStatus_(st, now), problems: problems, id: st.id };
 }
 
-function findCanary_(id) {
-  var threads = GmailApp.search('subject:"' + CANARY_SUBJECT_ + id + '" in:anywhere newer_than:2d', 0, 5);
+/** One word for both routes: pending while any is pending, else ok, or the worst outcome. */
+function canaryOverall_(routes) {
+  var v = Object.keys(routes).map(function (k) { return routes[k]; });
+  if (v.indexOf('pending') >= 0) return 'pending';
+  var bad = ['not sent', 'missing', 'spam'].filter(function (b) { return v.indexOf(b) >= 0; })[0];
+  return bad || 'ok';
+}
+
+function canaryStatus_(st, now) {
+  if (!st || !st.result) return 'none yet';
+  if (!st.routes) return st.result;
+  var parts = Object.keys(st.routes).map(function (k) { return k + ': ' + st.routes[k]; }).join(', ');
+  if (st.result === 'pending') {
+    return 'sent ' + Math.round((now - new Date(st.sentAt)) / 60000) + ' min ago (' + parts + ')';
+  }
+  return (st.result === 'ok' ? 'arrived' : st.result) + ' (' + parts + ')';
+}
+
+function findCanary_(id, route) {
+  var threads = GmailApp.search('subject:"' + CANARY_SUBJECT_ + id + ' ' + route + '" in:anywhere newer_than:2d', 0, 5);
   if (!threads.length) return null;
   var th = threads[0];
   var spam = th.isInSpam();
@@ -1434,7 +1536,7 @@ function setup() {
 
   var c = cfg_();
   if (!c.resendKey || !c.resendFrom) console.log('Resend is not set up: emails go through Gmail only (100 a day).');
-  if (!c.canaryTo) console.log('CANARY_TO is not set: no daily delivery check yet.');
+  if (!c.canaryTo) console.log('CANARY_TO is not set: the daily delivery check tests direct delivery only, not forwarding.');
   if (!c.mailingAddress) console.warn('MAILING_ADDRESS is not set — add it before going live (required by CASL).');
   showWebhookUrl();
 }

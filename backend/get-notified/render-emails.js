@@ -72,6 +72,11 @@ function makeContext(captured) {
   const props = {
     MAILING_ADDRESS: '[Your mailing address — MAILING_ADDRESS]',
     WEB_APP_URL: 'https://script.google.com/macros/s/PREVIEW/exec',
+    // Previewed as sent through Resend (the normal route): nothing goes out, the request is
+    // caught by the UrlFetchApp stand-in below.
+    RESEND_API_KEY: 'preview',
+    RESEND_FROM: 'rentals@stabl3.ca',
+    REPLY_TO: 'rentals@stabl3.ca',
   };
   return vm.createContext({
     // The preview has no spreadsheet, so the Email Log can't be written: not worth a warning.
@@ -84,8 +89,22 @@ function makeContext(captured) {
       }),
     },
     MailApp: { getRemainingDailyQuota: () => 100, sendEmail: (msg) => captured.push(msg) },
+    // Catches the Resend request instead of sending it.
+    UrlFetchApp: {
+      fetch: (url, o) => {
+        const p = JSON.parse((o && o.payload) || '{}');
+        if (/\/emails$/.test(url)) {
+          captured.push({
+            to: (p.to || [])[0], subject: p.subject, htmlBody: p.html, body: p.text, replyTo: p.reply_to,
+            name: String(p.from || '').replace(/^"?([^"<]*)"?\s*<.*$/, '$1').trim(), headers: p.headers,
+          });
+        }
+        return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id: 'preview' }) };
+      },
+    },
     GmailApp: { sendEmail: (to, subject, body, opts) => captured.push({ to, subject, body, ...opts }) },
     Utilities: {
+      sleep() {},
       getUuid: () => '00000000-0000-0000-0000-000000000000',
       formatDate: (d, _tz, pattern) =>
         pattern === 'MMMM d, yyyy'

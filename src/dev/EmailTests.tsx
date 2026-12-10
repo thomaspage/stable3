@@ -41,9 +41,9 @@ const TESTS: Test[] = [
   {
     id: "canary",
     label: "Full delivery check",
-    sends: "1 email to your check address",
+    sends: "2 emails (to you, and to your check address)",
     expect:
-      "Resend → stabl3.ca → ImprovMX → your Gmail (filed under the label STABL3-checks). Press “Check delivery” a minute later.",
+      "One straight to your Gmail (the path subscribers' emails take: Spam here is a real warning), one through canary@stabl3.ca → ImprovMX (proves mail to @stabl3.ca reaches you). Both are filed under the label STABL3-checks. Press “Check delivery” a minute later.",
   },
   { id: "canary-check", label: "Check delivery", sends: "No email", expect: "Arrived, still on its way, in Spam, or missing." },
   {
@@ -91,8 +91,8 @@ function describe(r: any): { severity: "success" | "info" | "warning" | "error";
   }
   if (r.canary) {
     return {
-      severity: r.canary.problem ? "warning" : "success",
-      lines: [`Delivery check: ${r.canary.status}.`].concat(r.canary.problem ? [r.canary.problem] : []),
+      severity: r.canary.problems?.length ? "warning" : "success",
+      lines: [`Delivery check: ${r.canary.status}.`].concat(r.canary.problems || []),
     };
   }
   if (r.problems) {
