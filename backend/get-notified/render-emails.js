@@ -116,6 +116,28 @@ function makeContext(captured) {
   });
 }
 
+/** A made-up visit request, shaped like the website sends it. */
+function sampleVisit(listing) {
+  return {
+    id: 'preview', listingId: listing.sys.id, listingTitle: listing.title, email: 'applicant@example.com',
+    moveIn: '2027-02-01', moveInText: 'Monday, February 1, 2027', language: 'en', test: false,
+    fields: {
+      'Listing': listing.title,
+      'Location': 'https://maps.google.com/?q=45.50,-75.64',
+      'Applicant Email': 'applicant@example.com',
+      'Requested Move-In': 'Monday, February 1, 2027',
+      'Reason for the Move': 'Closer to work',
+      'Total Occupants': '2',
+      'Occupants': '\n  - Myself: 1\n  - Spouse/Partner: 1',
+      'Lease Holders': '\n  1. Tenant: Alex Martin\n     Occupation: Nurse\n     Approx. yearly income: 62000',
+      'Animals': 'None',
+      'Any Smokers?': 'No',
+      'Additional Notes': '(none)',
+      'Submitted At': 'Dec 9, 2026, 9:30 p.m.',
+    },
+  };
+}
+
 /**
  * Every email, as { key, label, name, replyTo, subject, preheader, html, darkHtml, text }.
  * darkHtml is Code.gs's darkPreview_: roughly how a mail app in dark mode shows it.
@@ -136,6 +158,12 @@ function renderEmails(listing) {
         'Saw this and thought of you, it is close to your work!'),
     },
     { key: 'welcome', label: 'Welcome (first sign-up)', send: () => ctx.sendWelcomeEmail_(subscriber) },
+    { key: 'visit', label: 'Visit request (to you)', send: () => ctx.sendVisitOwnerEmail_(sampleVisit(listing)) },
+    {
+      key: 'visit-confirm',
+      label: 'Visit confirmation (to applicant)',
+      send: () => ctx.sendVisitConfirmation_(sampleVisit(listing)),
+    },
   ];
   return emails.map((e) => {
     const before = captured.length;

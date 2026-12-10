@@ -206,6 +206,28 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
       <Section title="5. Email system tests">
         <EmailTests />
+        <Box sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
+          <Typography fontWeight={700}>Book a Visit backups</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            Opens the booking form pretending something is down. Fill it in and send: with the backend
+            “down” it goes to Formbold (a real Formbold email reaches stabl3.rental); with both “down” your
+            email app opens with the request.
+          </Typography>
+          {available ? (
+            <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+              <Button size="small" variant="outlined" component={Link} to={`/listings/${available.sys.id}/book?simulate=backend-down`}>
+                Backend down → Formbold
+              </Button>
+              <Button size="small" variant="outlined" component={Link} to={`/listings/${available.sys.id}/book?simulate=both-down`}>
+                Both down → email app
+              </Button>
+            </Box>
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              Needs an available unit (switch test mode to “some” or “all” above).
+            </Typography>
+          )}
+        </Box>
       </Section>
 
       <Box sx={{ textAlign: "center", mt: 3 }}>

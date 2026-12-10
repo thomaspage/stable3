@@ -39,6 +39,13 @@ const TESTS: Test[] = [
   { id: "welcome", label: "Welcome email", sends: "1 email to you", expect: "The “you're on the list” email, normal route." },
   { id: "share", label: "Shared-unit email", sends: "1 email to you", expect: "The “Marie shared a unit with you” email, normal route." },
   {
+    id: "visit",
+    label: "Visit request",
+    sends: "2 emails to you",
+    expect:
+      "Saved in the Visit Requests tab as “[Test]”, then the “Visit request” email (replying answers the applicant) and the “We got your visit request” confirmation.",
+  },
+  {
     id: "canary",
     label: "Full delivery check",
     sends: "2 emails (to you, and to your check address)",
@@ -86,6 +93,17 @@ function describe(r: any): { severity: "success" | "info" | "warning" | "error";
         `Delivery check: ${s.canaryTo ? `${s.canary?.result || "none yet"}${s.canary?.day ? ` (${s.canary.day})` : ""}` : "not set up (CANARY_TO)"}.`,
         `Hourly health check: ${s.healthCheckScheduled ? "on" : "off (run setup)"}${s.lastHealthCheck ? `, last run ${new Date(s.lastHealthCheck).toLocaleString()}` : ""}.`,
         `Reports go to ${s.reportTo}; replies to ${s.replyTo}.`,
+      ],
+    };
+  }
+  if (r.owner !== undefined) {
+    const bad = !/^sent/.test(r.owner) || !/^sent/.test(r.confirmation);
+    return {
+      severity: bad ? "warning" : "success",
+      lines: [
+        "Saved in the Visit Requests tab.",
+        `Email to you: ${r.owner}.`,
+        `Confirmation to the applicant: ${r.confirmation}.`,
       ],
     };
   }

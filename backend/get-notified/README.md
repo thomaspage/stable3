@@ -167,6 +167,16 @@ Without these, everything goes through this Gmail (100 a day).
   hours, and the last 15 emails of the day are kept for alerts. Anyone listed
   as `unsubscribed` in Subscribers never gets these. Run `sendTestShareEmail`
   to get a sample.
+- **Visit requests** (website Book a Visit): saved in the **Visit Requests** tab
+  first, then emailed to you (`VISITS_TO`, default REPORT_TO; replying answers
+  the applicant directly) and a "We got your visit request" confirmation goes
+  to the applicant. If an email can't go out (allowance used up) the row says
+  `waiting` and it's retried every 10 minutes. Visit emails come before alerts
+  (alerts leave 10 free on each channel). If the backend can't be reached, the
+  website sends the request to Formbold instead, and if that fails too, opens
+  the visitor's email app. Limits: 30 requests an hour in total, confirmations
+  to the same address 3 an hour. Test: /test → 5 → "Visit request", and the
+  "Book a Visit backups" links (`?simulate=backend-down` / `both-down`).
 - **Email images** (logo, share icons) are served by the website from
   `public/email/`, so they only show once the website is deployed.
 

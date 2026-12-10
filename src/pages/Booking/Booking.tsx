@@ -278,9 +278,12 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const closeSnack = () => setSnack(s => ({ ...s, open: false }));
 
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [website, setWebsite] = useState(""); // honeypot: real visitors never fill this
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (sending) return;
 
     if (!isValidEmail(email)) {
       setEmailTouched(true);
@@ -433,59 +436,108 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       "Submitted At":          humanSubmittedAt,
     };
 
-    if (EXTERNAL_URLS.BOOKING_API) {
-      // Sent the way Formbold documents it: ordinary form fields (FormData) and
-      // "Accept: application/json". (Sending it as JSON got the request saved by Formbold but
-      // answered with an error, so visitors were wrongly sent to the email fallback.)
+    // Where the request goes, in order:
+    //   1. our backend (Apps Script): saved in the "Visit Requests" tab, emailed to STABL3
+    //      (replying answers the applicant) and a "we got your request" email to the applicant;
+    //   2. Formbold, if the backend can't be reached;
+    //   3. the visitor's own email app, if both fail (the draft is kept).
+    // On your computer only (npm start): ?simulate=backend-down or ?simulate=both-down tests 2 and 3.
+    const simulate =
+      process.env.NODE_ENV === "development"
+        ? new URLSearchParams(window.location.search).get("simulate") || ""
+        : "";
+    const errMsg = (err: unknown) => String((err as any)?.message || err).slice(0, 120);
+
+    const sendToBackend = async () => {
+      if (!EXTERNAL_URLS.NOTIFY_API) throw new Error("no backend address");
+      if (simulate === "backend-down" || simulate === "both-down") throw new Error("simulated: backend down");
+      const res = await fetch(EXTERNAL_URLS.NOTIFY_API, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" }, // no CORS preflight (Apps Script)
+        body: JSON.stringify({
+          action: "visit",
+          listingId: id,
+          listingTitle,
+          email: email.trim(),
+          moveIn: `${dateYear}-${String(dateMonth).padStart(2, "0")}-${String(dateDay).padStart(2, "0")}`,
+          language,
+          fields: payload,
+          website,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) throw new Error(json?.error || `HTTP ${res.status}`);
+    };
+
+    // Sent the way Formbold documents it: ordinary form fields (FormData) and
+    // "Accept: application/json".
+    const sendToFormbold = async () => {
+      if (!EXTERNAL_URLS.BOOKING_API) throw new Error("no Formbold address");
+      if (simulate === "both-down") throw new Error("simulated: Formbold down");
       const formData = new FormData();
       formData.append("subject", subject);
       Object.entries(payload).forEach(([key, value]) => formData.append(key, String(value)));
+      const res = await fetch(EXTERNAL_URLS.BOOKING_API, {
+        method: "POST",
+        body: formData,
+        headers: { Accept: "application/json" },
+      });
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} ${detail.slice(0, 200)}`);
+      }
+    };
 
-      const onSent = () => {
-        setSubmitted(true);
-        // Sent: the draft is no longer needed. (On the email fallback below it is kept, in
-        // case the email isn't sent.)
-        try {
-          sessionStorage.removeItem(draftKey);
-        } catch {}
-        // Statistics only: no email, names or answers, just the unit and the broad facts.
-        track("Visit Request Sent", {
-          listing_id: id,
-          title: listingTitle,
-          occupants: totalOccupants,
-          move_in_month: `${dateYear}-${String(dateMonth).padStart(2, "0")}`,
-          animals: hasAnimals === "yes",
-        });
-      };
+    const onSent = (via: string, backendError?: unknown) => {
+      setSubmitted(true);
+      // Sent: the draft is no longer needed. (On the email fallback it is kept, in case the
+      // email isn't sent.)
+      try {
+        sessionStorage.removeItem(draftKey);
+      } catch {}
+      // Statistics only: no email, names or answers, just the unit and the broad facts.
+      track("Visit Request Sent", {
+        listing_id: id,
+        title: listingTitle,
+        occupants: totalOccupants,
+        move_in_month: `${dateYear}-${String(dateMonth).padStart(2, "0")}`,
+        animals: hasAnimals === "yes",
+        via,
+        ...(backendError ? { backend_error: errMsg(backendError) } : {}),
+      });
+    };
 
-      fetch(EXTERNAL_URLS.BOOKING_API, { method: "POST", body: formData, headers: { Accept: "application/json" } })
-        .then(async (res) => {
-          if (!res.ok) {
-            const detail = await res.text().catch(() => "");
-            throw new Error(`HTTP ${res.status} ${detail.slice(0, 200)}`);
-          }
-        })
-        .then(
-          // Kept apart from the request, so nothing that happens after a successful send can
-          // trigger the "failed" email fallback.
-          () => onSent(),
-          (err) => {
-            console.error("Visit request failed:", err);
-            track("Visit Request Failed", {
-              listing_id: id,
-              title: listingTitle,
-              fallback: "email app",
-              error: String((err && err.message) || err).slice(0, 120),
-            });
-            showSnack("warning", "Submission failed — opening your email client instead.");
-            const body = Object.entries(payload).map(([k, v]) => `${k}: ${v}`).join("\n\n");
-            window.location.href = `${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-          }
-        );
-    } else {
+    const openEmailApp = (backendError: unknown, formboldError: unknown) => {
+      track("Visit Request Failed", {
+        listing_id: id,
+        title: listingTitle,
+        fallback: "email app",
+        error: errMsg(backendError),
+        formbold_error: errMsg(formboldError),
+      });
+      showSnack("warning", "Submission failed — opening your email client instead.");
       const body = Object.entries(payload).map(([k, v]) => `${k}: ${v}`).join("\n\n");
       window.location.href = `${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    }
+    };
+
+    setSending(true);
+    (async () => {
+      try {
+        await sendToBackend();
+        onSent("website");
+      } catch (backendError) {
+        console.warn("Visit request: backend failed, trying Formbold:", backendError);
+        try {
+          await sendToFormbold();
+          onSent("formbold", backendError);
+        } catch (formboldError) {
+          console.error("Visit request failed:", backendError, formboldError);
+          openEmailApp(backendError, formboldError);
+        }
+      } finally {
+        setSending(false);
+      }
+    })();
   };
 
   return (
@@ -641,6 +693,17 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           "& .MuiFormHelperText-root:not(.Mui-error)": { color: "primary.main" },
         }}
       >
+        {/* Honeypot: hidden from people, bots tend to fill it in. */}
+        <input
+          type="text"
+          name="website"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          value={website}
+          onChange={(e) => setWebsite(e.target.value)}
+          style={{ position: "absolute", left: "-10000px", width: 1, height: 1, opacity: 0 }}
+        />
 
         <FormRow>
           <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>
@@ -928,7 +991,9 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         </FormRow>
 
         <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-          <Button type="submit" variant="contained" sx={{ textTransform: "uppercase" }}>SEND VISIT REQUEST</Button>
+          <Button type="submit" variant="contained" disabled={sending} sx={{ textTransform: "uppercase" }}>
+            {sending ? "SENDING…" : "SEND VISIT REQUEST"}
+          </Button>
         </Box>
       </Box>
 

@@ -21,6 +21,9 @@
  *      a problem, plus a report every Monday.
  *   8. Self-tests from the website's /test page on your computer: POST {action:"selftest"}
  *      with the key from .env.local (only its fingerprint is in this file).
+ *   9. Visit requests (website Book a Visit) → POST {action:"visit", ...} → "Visit Requests"
+ *      tab, then an email to you (reply goes to the applicant) and a confirmation to the
+ *      applicant. The website falls back to Formbold if this fails.
  *
  * Setup: see README.md next to this file.
  *
@@ -44,6 +47,7 @@
  *                                   daily delivery check, e.g. canary@stabl3.ca
  *   REPORT_TO             optional  where health alerts and the Monday report go; default: this
  *                                   script owner's Gmail
+ *   VISITS_TO             optional  where visit requests go; default: REPORT_TO
  */
 
 // Keep in sync with CONSENT_TEXT in src/components/GetNotified/GetNotified.tsx
@@ -70,6 +74,14 @@ var EMAIL_LOG = {
   name: 'Email Log',
   headers: ['Time', 'Kind', 'To', 'Subject', 'Channel', 'Result', 'Resend ID', 'Delivery', 'Note'],
 };
+var VISITS = {
+  name: 'Visit Requests',
+  headers: ['Received At', 'Listing', 'Listing ID', 'Applicant Email', 'Move-In', 'Details', 'Owner Email',
+    'Confirmation', 'Language', 'ID'],
+};
+// Visit requests (all visitors together, and per applicant address).
+var VISIT_MAX_PER_HOUR_ = 30;
+var VISIT_CONFIRM_MAX_PER_ADDRESS_ = 3; // confirmations per address per hour
 // Share-by-email limit (all visitors together).
 var SHARE_MAX_PER_HOUR_ = 20;
 
@@ -78,9 +90,10 @@ var SHARE_MAX_PER_HOUR_ = 20;
 var RESEND_DAILY_LIMIT_ = 95;
 var RESEND_MONTHLY_LIMIT_ = 2950;
 // How many emails each kind must leave unused on each channel, so the more important ones
-// still go out on a busy day: your health alerts first, then welcome emails, then unit
-// alerts, then shares.
-var KEEP_ = { health: 0, test: 0, welcome: 2, alert: 5, share: 15 };
+// still go out on a busy day: visit requests and your health alerts first, then welcome
+// emails, then unit alerts, then shares. (Alerts leave 10 on each channel: about 20 a day
+// stay free for visit requests, 2 emails each.)
+var KEEP_ = { health: 0, test: 0, visit: 0, welcome: 4, alert: 10, share: 20 };
 
 // Self-tests (website /test page, on your computer only): SHA-256 fingerprint of the key in
 // .env.local (NOTIFY_SELFTEST_KEY). The key itself is never in this file.
@@ -107,6 +120,7 @@ function doPost(e) {
     var body = parseBody_(e);
     if (body && body.action === 'subscribe') return json_(handleSubscribe_(body));
     if (body && body.action === 'share') return json_(handleShare_(body));
+    if (body && body.action === 'visit') return json_(handleVisit_(body));
     if (body && body.action === 'selftest') return json_(handleSelfTest_(body));
     return json_({ ok: false, error: 'unknown_action' });
   } catch (err) {
@@ -316,6 +330,203 @@ function handleShare_(body) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Visit requests (website: Book a Visit). Formbold is the website's backup if this fails.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * body: { listingId, listingTitle, email, moveIn ("2027-02-01"), language, fields: {label: value}, website }
+ * Saved in the "Visit Requests" tab first (so it's never lost), then emailed to you (replies go
+ * straight to the applicant) and a "we got your request" confirmation goes to the applicant.
+ * An email that can't go out right away is retried by processOutbox. opts.test: self-test.
+ */
+function handleVisit_(body, opts) {
+  opts = opts || {};
+  if (body.website) return { ok: true }; // honeypot filled → bot; pretend success
+
+  var email = String(body.email || '').trim().toLowerCase();
+  var listingId = String(body.listingId || '');
+  if (email.length > 254 || !EMAIL_RE.test(email)) return { ok: false, error: 'invalid_email' };
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(listingId)) return { ok: false, error: 'invalid_listing' };
+  var fields = body.fields && typeof body.fields === 'object' ? body.fields : null;
+  if (!fields) return { ok: false, error: 'missing_fields' };
+  var clean = {};
+  Object.keys(fields).slice(0, 30).forEach(function (k) {
+    clean[String(k).slice(0, 60)] = String(fields[k] == null ? '' : fields[k]).replace(/\r/g, '').slice(0, 3000);
+  });
+
+  var cache = CacheService.getScriptCache();
+  var hourKey = 'visit:h:' + Math.floor(Date.now() / 3600000);
+  var addrKey = 'visit:a:' + email + ':' + Math.floor(Date.now() / 3600000);
+  var thisHour = Number(cache.get(hourKey) || 0);
+  if (!opts.test && thisHour >= VISIT_MAX_PER_HOUR_) return { ok: false, error: 'rate_limited' };
+  var fromAddr = Number(cache.get(addrKey) || 0);
+  cache.put(hourKey, String(thisHour + 1), 3600);
+  cache.put(addrKey, String(fromAddr + 1), 3600);
+
+  var visit = {
+    id: Utilities.getUuid().slice(0, 8),
+    listingId: listingId,
+    listingTitle: String(body.listingTitle || clean['Listing'] || listingId).slice(0, 200),
+    email: email,
+    moveIn: /^\d{4}-\d{2}-\d{2}$/.test(String(body.moveIn)) ? String(body.moveIn) : '',
+    moveInText: clean['Requested Move-In'] || '',
+    language: body.language === 'fr' ? 'fr' : 'en',
+    fields: clean,
+    test: !!opts.test,
+  };
+
+  // 1. Saved first.
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  var row;
+  try {
+    var t = readTable_(VISITS);
+    appendRows_(t, [{
+      'Received At': new Date(),
+      'Listing': safeCell_((visit.test ? '[Test] ' : '') + visit.listingTitle),
+      'Listing ID': listingId,
+      'Applicant Email': email,
+      'Move-In': safeCell_(visit.moveInText || visit.moveIn),
+      'Details': safeCell_(visitDetailsText_(clean)),
+      'Owner Email': 'waiting',
+      'Confirmation': fromAddr >= VISIT_CONFIRM_MAX_PER_ADDRESS_ ? 'skipped: too many from this address' : 'waiting',
+      'Language': visit.language,
+      'ID': visit.id,
+    }]);
+    row = readTable_(VISITS).rows.filter(function (r) { return String(r['ID']) === visit.id; })[0];
+  } finally {
+    lock.releaseLock();
+  }
+
+  // 2. Emails (a failure here doesn't fail the request: it's saved, and retried later).
+  var result = sendVisitEmails_(visit, row, opts);
+  return { ok: true, id: visit.id, owner: result.owner, confirmation: result.confirmation };
+}
+
+/** Sends whatever is still "waiting" on a visit row. Returns what happened to each email. */
+function sendVisitEmails_(visit, row, opts) {
+  opts = opts || {};
+  var out = { owner: row ? row['Owner Email'] : 'waiting', confirmation: row ? row['Confirmation'] : 'waiting' };
+  var t = readTable_(VISITS);
+  var fresh = row && t.rows.filter(function (r) { return String(r['ID']) === String(row['ID']); })[0];
+  var updates = {};
+  if (!fresh || fresh['Owner Email'] === 'waiting') {
+    try {
+      updates['Owner Email'] = out.owner = 'sent via ' + sendVisitOwnerEmail_(visit, opts).channel;
+    } catch (err) {
+      out.owner = err && err.noCapacity ? 'waiting' : 'error: ' + String((err && err.message) || err).slice(0, 150);
+      if (out.owner !== 'waiting') updates['Owner Email'] = out.owner;
+    }
+  }
+  if (!fresh || fresh['Confirmation'] === 'waiting') {
+    try {
+      updates['Confirmation'] = out.confirmation = 'sent via ' + sendVisitConfirmation_(visit, opts).channel;
+    } catch (err) {
+      out.confirmation = err && err.noCapacity ? 'waiting' : 'error: ' + String((err && err.message) || err).slice(0, 150);
+      if (out.confirmation !== 'waiting') updates['Confirmation'] = out.confirmation;
+    }
+  }
+  if (fresh && Object.keys(updates).length) updateRow_(t, fresh, updates);
+  return out;
+}
+
+/** Visit rows whose emails couldn't go out yet (allowance used up): retried from processOutbox. */
+function retryVisits_() {
+  var t = readTable_(VISITS);
+  t.rows.filter(function (r) { return r['Owner Email'] === 'waiting' || r['Confirmation'] === 'waiting'; })
+    .slice(0, 20)
+    .forEach(function (r) {
+      sendVisitEmails_(visitFromRow_(r), r);
+    });
+}
+
+function visitFromRow_(r) {
+  var fields = {};
+  // One "Label: value" per field; indented lines (occupants, lease holders) stay with their field.
+  String(r['Details'] || '').replace(/^'/, '').split(/\n(?=[A-Za-z][^\n:]{0,59}: )/).forEach(function (line) {
+    var i = line.indexOf(': ');
+    if (i > 0) fields[line.slice(0, i)] = line.slice(i + 2);
+  });
+  return {
+    id: String(r['ID']),
+    listingId: String(r['Listing ID']),
+    listingTitle: String(r['Listing']).replace(/^'/, '').replace(/^\[Test\] /, ''),
+    email: String(r['Applicant Email']),
+    moveIn: '',
+    moveInText: String(r['Move-In']).replace(/^'/, ''),
+    language: String(r['Language'] || 'en'),
+    fields: fields,
+    test: /^'?\[Test\]/.test(String(r['Listing'])),
+  };
+}
+
+function visitDetailsText_(fields) {
+  return Object.keys(fields).map(function (k) { return k + ': ' + String(fields[k]).replace(/^\n/, ''); }).join('\n');
+}
+
+/** "New visit request" email to you. Reply-To is the applicant, so you can answer directly. */
+function sendVisitOwnerEmail_(visit, opts) {
+  opts = opts || {};
+  var c = cfg_();
+  var rowsHtml = Object.keys(visit.fields).map(function (k) {
+    var v = String(visit.fields[k]).replace(/^\n/, '');
+    var link = /^https?:\/\//.test(v) ? '<a href="' + esc_(v) + '" style="color:' + BRAND_COLOR_ + '">Open the map</a>' : '';
+    return '<tr><td style="padding:8px 10px;border-bottom:1px solid #eeeeee;color:#777;font-size:13px;vertical-align:top;' +
+      'white-space:nowrap">' + esc_(k) + '</td><td style="padding:8px 10px;border-bottom:1px solid #eeeeee;color:#222;' +
+      'font-size:14px;line-height:1.45;white-space:pre-wrap">' + (link || esc_(v)) + '</td></tr>';
+  }).join('');
+  var url = c.siteUrl + '/listings/' + visit.listingId;
+  var rows =
+    headerRow_('New visit request', esc_(visit.email) + ' would like to visit ' + esc_(visit.listingTitle) + '.') +
+    '<tr><td style="padding:22px 20px 6px;font-family:' + FONT_ + '">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="text-align:left">' +
+    rowsHtml + '</table></td></tr>' +
+    sectionRow_('Reply to set up the visit', 'Replying to this email writes straight to ' + visit.email + '.',
+      button_(url, 'View the unit', true));
+  var footer = 'Sent by the Book a Visit form on ' +
+    '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>. ' +
+    'Also saved in the Visit Requests tab of your notification sheet.';
+  return sendMail_({
+    to: c.visitsTo || reportTo_(),
+    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'Visit request: ' + visit.listingTitle +
+      (visit.moveInText ? ' · move-in ' + visit.moveInText : ''),
+    htmlBody: layout_(rows, footer),
+    body: 'New visit request for ' + visit.listingTitle + '\n\n' + visitDetailsText_(visit.fields) +
+      '\n\nReply to this email to answer ' + visit.email + ' directly.\n' + url,
+    name: c.senderName + ' website',
+    replyTo: visit.email,
+  }, 'visit', opts);
+}
+
+/** "We got your visit request" email to the applicant. */
+function sendVisitConfirmation_(visit, opts) {
+  opts = opts || {};
+  var c = cfg_();
+  var url = c.siteUrl + '/listings/' + visit.listingId;
+  var summary = 'Requested move-in: ' + (visit.moveInText || '—') + '.';
+  var rows =
+    headerRow_('We got your visit request!', 'Thanks! We\'ll email you shortly to set up a time to visit ' +
+      esc_(visit.listingTitle) + '.') +
+    '<tr><td align="center" style="padding:22px 24px 0;font-family:' + FONT_ + '">' +
+    button_(url, 'View the unit') +
+    '</td></tr>' +
+    sectionRow_('Your request', summary + ' Something to add or change? Just reply to this email.');
+  var footer = 'You received this email because you requested a visit on ' +
+    '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>.<br><br>' +
+    senderLine_();
+  return sendMail_({
+    to: visit.test ? reportTo_() : visit.email,
+    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'We got your visit request: ' + visit.listingTitle,
+    htmlBody: layout_(rows, footer),
+    body: 'We got your visit request!\n\nThanks! We\'ll email you shortly to set up a time to visit ' +
+      visit.listingTitle + '.\n\n' + summary + '\n\nView the unit: ' + url +
+      '\n\n--\nYou received this email because you requested a visit on ' + c.siteUrl + '.\n\n' + senderText_(),
+    name: c.senderName,
+    replyTo: c.replyTo,
+  }, 'visit', opts);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Contentful webhook → detect newly available units → queue emails
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -388,6 +599,9 @@ function processOutbox() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return; // another run is busy
   try {
+    // Visit request emails that couldn't go out yet come first.
+    try { retryVisits_(); } catch (err) { console.error('Visit retry failed: ' + err); }
+
     var outbox = readTable_(OUTBOX);
     var pending = outbox.rows.filter(function (r) { return !r['Result']; });
     if (!pending.length) return;
@@ -752,24 +966,43 @@ function sendWelcomeEmail_(sub, opts) {
   opts = opts || {};
   var c = cfg_();
   // One short tip, for any email service: contacts are what keeps alerts in the main inbox.
-  var tip = 'Tip: add ' + fromAddress_() + ' to your contacts so our alerts land in your main inbox.';
+  // Same look as the "Know someone looking for a place?" section of the alerts.
+  var tipTitle = '🔔 Don\'t miss an alert';
+  var tip = 'Add ' + fromAddress_() + ' to your contacts so our alerts land in your main inbox.';
   var rows =
     headerRow_("You're on the list!", 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes ' +
       'available, so you can be among the first to book a visit.') +
-    '<tr><td align="center" style="padding:22px 24px 30px;font-family:' + FONT_ + '">' +
+    '<tr><td align="center" style="padding:22px 24px 0;font-family:' + FONT_ + '">' +
     button_(c.siteUrl + '/listings', 'Browse our listings') +
-    '<p style="margin:18px 0 0;font-size:13px;line-height:1.5;color:#777">' + esc_(tip) + '</p>' +
-    '</td></tr>';
+    '</td></tr>' +
+    sectionRow_(tipTitle, tip);
   return sendMail_({
     to: sub['Email'],
     subject: (opts.subjectPrefix || '') + "You're on the STABL3 availability list",
     htmlBody: layout_(rows, subscriberFooter_(sub)),
     body: "You're on the list!\n\nThanks for signing up. We'll email you as soon as a STABL3 unit becomes " +
-      'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings\n\n' + tip + footerText_(sub),
+      'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings\n\n' + tipTitle + '\n' + tip + footerText_(sub),
     name: c.senderName,
     replyTo: c.replyTo,
     unsubscribeUrl: unsubscribeUrl_(sub['Token']),
   }, opts.kind || 'welcome', opts);
+}
+
+/**
+ * A section under a thin separator line: bold title + one grey line (+ optional HTML below,
+ * e.g. buttons). Same look as "Know someone looking for a place?".
+ */
+function sectionRow_(title, text, extraHtml) {
+  return (
+    '<tr><td align="center" style="padding:28px 24px 26px;font-family:' + FONT_ + '">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+    '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
+    '<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#222">' + esc_(title) + '</p>' +
+    '<p style="margin:0' + (extraHtml ? ' 0 14px' : '') + ';font-size:14px;line-height:1.5;color:#555">' + esc_(text) + '</p>' +
+    (extraHtml || '') +
+    '</td></tr></table>' +
+    '</td></tr>'
+  );
 }
 
 /** The address our alerts come from (what people should add to their contacts). */
@@ -1286,6 +1519,26 @@ function checkQueues_(props, now) {
     return /^error/.test(String(r['Result'])) && new Date(r['Sent At']) > since;
   });
   if (shareErrs.length) problems.push(shareErrs.length + ' shared-unit email(s) failed: ' + shareErrs[0]['Result']);
+  var visits = readTable_(VISITS).rows;
+  var visitsWaiting = visits.filter(function (r) {
+    return r['Owner Email'] === 'waiting' && now - new Date(r['Received At']) > 30 * 60000;
+  });
+  var lastVisitWarn = new Date(props.getProperty('VISIT_WARNED_AT') || 0);
+  if (visitsWaiting.length && now - lastVisitWarn > 6 * 3600000) {
+    props.setProperty('VISIT_WARNED_AT', now.toISOString());
+    problems.push(visitsWaiting.length + ' visit request(s) couldn\'t be emailed to you yet (oldest: ' +
+      visitsWaiting[0]['Applicant Email'] + ' for ' + String(visitsWaiting[0]['Listing']).replace(/^'/, '') +
+      '). They are saved in the Visit Requests tab.');
+  }
+  var visitErrs = visits.filter(function (r) {
+    return (/^error/.test(String(r['Owner Email'])) || /^error/.test(String(r['Confirmation']))) &&
+      new Date(r['Received At']) > since;
+  });
+  if (visitErrs.length) {
+    problems.push(visitErrs.length + ' visit request email(s) failed, e.g. ' + visitErrs[0]['Applicant Email'] + ': ' +
+      (/^error/.test(String(visitErrs[0]['Owner Email'])) ? visitErrs[0]['Owner Email'] : visitErrs[0]['Confirmation']) +
+      '. The requests are saved in the Visit Requests tab.');
+  }
   var logErrs = readTable_(EMAIL_LOG).rows.filter(function (r) {
     return r['Result'] === 'error' && new Date(r['Time']) > since;
   });
@@ -1333,7 +1586,7 @@ function sendHealthReport_(problems, canary, cap, weekly, forced) {
   var weekAgo = Date.now() - 7 * 86400000;
   var log = readTable_(EMAIL_LOG).rows.filter(function (r) { return new Date(r['Time']).getTime() > weekAgo; });
   var count = function (f) { return log.filter(f).length; };
-  var kinds = ['alert', 'welcome', 'share', 'health', 'test'];
+  var kinds = ['visit', 'alert', 'welcome', 'share', 'health', 'test'];
   var hist = JSON.parse(PropertiesService.getScriptProperties().getProperty('CANARY_HISTORY') || '[]').slice(-7);
   var subs = readTable_(SUBSCRIBERS).rows.filter(function (r) { return r['Status'] === 'subscribed'; }).length;
   var waiting = readTable_(OUTBOX).rows.filter(function (r) { return !r['Result']; }).length;
@@ -1426,6 +1679,20 @@ function handleSelfTest_(body) {
     } else if (scenario === 'share') {
       sent = sendShareEmail_(me, sub.Token, sampleListing_(), 'Marie Tremblay',
         'Saw this and thought of you, it is close to your work!', { kind: 'test', subjectPrefix: '[Test] ' });
+    } else if (scenario === 'visit') {
+      // A sample visit request through the real path (saved in Visit Requests as "[Test]");
+      // both emails come to you.
+      var l = sampleListing_();
+      return handleVisit_({
+        listingId: l.sys.id, listingTitle: l.title, email: me, moveIn: '', language: 'en',
+        fields: {
+          'Listing': l.title, 'Applicant Email': me, 'Requested Move-In': 'Monday, February 1, 2027',
+          'Reason for the Move': 'Test of the website\'s visit requests', 'Total Occupants': '2',
+          'Occupants': '\n  - Myself: 1\n  - Spouse/Partner: 1',
+          'Lease Holders': '\n  1. Tenant: Test Person\n     Occupation: Nurse',
+          'Animals': 'None', 'Any Smokers?': 'No', 'Additional Notes': '(none)',
+        },
+      }, { test: true });
     } else if (scenario === 'canary') {
       return { ok: true, canary: runCanary_(true) };
     } else if (scenario === 'canary-check') {
@@ -1478,7 +1745,7 @@ function sha256Hex_(s) {
 
 /** Run once after pasting the code and setting the Script Properties. Safe to re-run. */
 function setup() {
-  [SUBSCRIBERS, LISTINGS, OUTBOX, SHARES, EMAIL_LOG].forEach(getSheet_);
+  [SUBSCRIBERS, LISTINGS, OUTBOX, SHARES, EMAIL_LOG, VISITS].forEach(getSheet_);
 
   var props = PropertiesService.getScriptProperties();
   if (!props.getProperty('WEBHOOK_KEY')) {
@@ -1580,6 +1847,7 @@ function cfg_() {
     resendFrom: p.RESEND_FROM || '',
     canaryTo: p.CANARY_TO || '',
     reportTo: p.REPORT_TO || '',
+    visitsTo: p.VISITS_TO || '',
   };
   return CFG_CACHE_;
 }
