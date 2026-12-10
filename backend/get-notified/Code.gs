@@ -94,11 +94,11 @@ var RESEND_MONTHLY_LIMIT_ = 2950;
 // emails, then unit alerts, then shares. (Alerts leave 10 on each channel: about 20 a day
 // stay free for visit requests, 2 emails each.)
 var KEEP_ = { health: 0, test: 0, visit: 0, welcome: 4, alert: 10, share: 20 };
-// Unit alerts and shared units go through Gmail first (from stabl3.rental@gmail.com, name
-// "STABL3"): from Resend (rentals@stabl3.ca) Gmail files them under Promotions. Resend takes
-// over once Gmail's allowance is used. Everything else (welcome, visit requests) stays Resend
-// first.
-var GMAIL_FIRST_ = { alert: true, share: true };
+// Kinds that go through Gmail first instead of Resend. Empty: everything goes Resend first
+// (rentals@stabl3.ca). Tried for alerts and shares on 2026-12-10: Gmail still filed them under
+// Promotions and Outlook put them in Junk (a gmail.com sender replying to another domain), so
+// back to Resend.
+var GMAIL_FIRST_ = {};
 
 // Self-tests (website /test page, on your computer only): SHA-256 fingerprint of the key in
 // .env.local (NOTIFY_SELFTEST_KEY). The key itself is never in this file.
@@ -766,6 +766,7 @@ function asset_(name) {
  * channel sent it.
  */
 function sendListingEmail_(sub, listing, opts) {
+  opts = opts || {};
   var c = cfg_();
   var u = unitParts_(listing);
   var facts = [
@@ -773,7 +774,10 @@ function sendListingEmail_(sub, listing, opts) {
     listing.price ? formatPrice_(listing.price) : '',
     listing.city || '',
   ].filter(Boolean).join(' · ') || u.title;
-  var subject = '🏠 ' + facts + ' · ' + (u.when.now ? 'Move-in Ready' : 'For ' + u.when.short);
+  var subject = opts.plainSubject
+    // Test only (self-test "alert-to" with subject "plain"): no emoji, no price.
+    ? 'New unit available: ' + u.title + ' (' + (u.when.now ? 'ready now' : u.when.short) + ')'
+    : '🏠 ' + facts + ' · ' + (u.when.now ? 'Move-in Ready' : 'For ' + u.when.short);
   var preview = [u.title, listing.squareFootage ? listing.squareFootage + ' sqft' : '', 'Book a visit'].filter(Boolean).join(' · ');
   var heading = u.when.now ? 'A new unit just became available!' : 'A new unit will soon be available!';
   var intro = u.when.now
@@ -1019,8 +1023,12 @@ function sendWelcomeEmail_(sub, opts) {
   // One short tip, for any email service: contacts are what keeps alerts in the main inbox.
   // Same look as the "Know someone looking for a place?" section of the alerts.
   var tipTitle = '🔔 Don\'t miss an alert 🔔';
-  // Two short lines instead of one long one (phones wrap it anyway).
-  var tip = 'Add ' + fromAddress_() + ' to your contacts\nso our alerts land in your main inbox.';
+  // New senders often land in spam (Outlook especially). A reply is the strongest "I know this
+  // sender" signal mail apps have, stronger than contacts, which few people add. Replies go to
+  // REPLY_TO (rentals@stabl3.ca → your Gmail). **…** is shown in bold.
+  var tip = 'Emails from a new sender often end up in **spam** or junk.\n' +
+    'Just reply **“hi”** to this email (or add ' + fromAddress_() + ' to your contacts)\n' +
+    'so our alerts reach your main inbox.';
   var rows =
     headerRow_("You're on the list!", 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes ' +
       'available, so you can be among the first to book a visit.') +
@@ -1033,7 +1041,8 @@ function sendWelcomeEmail_(sub, opts) {
     subject: (opts.subjectPrefix || '') + "You're on the STABL3 availability list",
     htmlBody: layout_(rows, subscriberFooter_(sub)),
     body: "You're on the list!\n\nThanks for signing up. We'll email you as soon as a STABL3 unit becomes " +
-      'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings\n\n' + tipTitle + '\n' + tip + footerText_(sub),
+      'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings\n\n' + tipTitle + '\n' +
+      tip.replace(/\*\*/g, '') + footerText_(sub),
     name: c.senderName,
     replyTo: c.replyTo,
     unsubscribeUrl: unsubscribeUrl_(sub['Token']),
@@ -1043,7 +1052,7 @@ function sendWelcomeEmail_(sub, opts) {
 /**
  * A section under a thin separator line: bold title + one grey line (+ optional HTML below,
  * e.g. buttons). Same look as "Know someone looking for a place?". Without text, just the title.
- * A line break (\n) in text starts a new line.
+ * A line break (\n) in text starts a new line; **words** are shown in bold.
  */
 function sectionRow_(title, text, extraHtml) {
   return (
@@ -1053,7 +1062,7 @@ function sectionRow_(title, text, extraHtml) {
     '<p style="margin:0' + (text ? ' 0 10px' : (extraHtml ? ' 0 14px' : '')) + ';font-size:16px;font-weight:bold;color:#222">' +
     esc_(title) + '</p>' +
     (text ? '<p style="margin:0' + (extraHtml ? ' 0 14px' : '') + ';font-size:14px;line-height:1.6;color:#555">' +
-      esc_(text).replace(/\n/g, '<br>') + '</p>' : '') +
+      esc_(text).replace(/\*\*(.+?)\*\*/g, '<strong style="color:#222">$1</strong>').replace(/\n/g, '<br>') + '</p>' : '') +
     (extraHtml || '') +
     '</td></tr></table>' +
     '</td></tr>'
@@ -1702,13 +1711,13 @@ function sendHealthReport_(problems, canary, cap, weekly, forced) {
 // Every test email goes to you (REPORT_TO), never to anyone else.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Unit alerts go Gmail first, then Resend (GMAIL_FIRST_).
+// Unit alerts go Resend first, then Gmail.
 var SELFTEST_SCENARIOS_ = {
   'alert-auto': { label: 'normal' },
-  'alert-resend-full': { label: 'Resend full, Gmail sends as usual', simulate: { resendFull: true } },
-  'alert-gmail-full': { label: 'Gmail full, Resend takes over', simulate: { gmailFull: true } },
+  'alert-resend-full': { label: 'Resend full, Gmail takes over', simulate: { resendFull: true } },
+  'alert-gmail-full': { label: 'Gmail full, Resend only', simulate: { gmailFull: true } },
   'alert-both-full': { label: 'both full, waits', simulate: { resendFull: true, gmailFull: true } },
-  'alert-resend-error': { label: 'Gmail full and Resend refuses, waits', simulate: { gmailFull: true, resendError: true } },
+  'alert-resend-error': { label: 'Resend refuses, Gmail takes over', simulate: { resendError: true } },
 };
 
 function handleSelfTest_(body) {
@@ -1739,7 +1748,9 @@ function handleSelfTest_(body) {
       var to = String(body.to || '').trim().toLowerCase();
       if (to.length > 254 || !EMAIL_RE.test(to)) return { ok: false, error: 'invalid_email' };
       me = to;
-      sent = sendListingEmail_({ Email: to, Token: sub.Token }, sampleListing_(), { kind: 'test', route: 'alert' });
+      sent = sendListingEmail_({ Email: to, Token: sub.Token }, sampleListing_(), {
+        kind: 'test', route: 'alert', plainSubject: body.subject === 'plain',
+      });
     } else if (scenario === 'welcome') {
       sent = sendWelcomeEmail_(sub, { kind: 'test', subjectPrefix: '[Test] ' });
     } else if (scenario === 'share') {

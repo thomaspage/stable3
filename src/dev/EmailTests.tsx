@@ -15,20 +15,15 @@ const TESTS: Test[] = [
     id: "alert-auto",
     label: "Unit alert: normal",
     sends: "1 email to you",
-    expect: "Alerts go through Gmail first: from STABL3 <stabl3.rental@gmail.com> (more likely to land in Primary).",
+    expect: "Goes through Resend, from rentals@stabl3.ca.",
   },
   {
     id: "alert-resend-full",
     label: "Resend is full",
     sends: "1 email to you",
-    expect: "Nothing changes for alerts: Gmail sends it as usual.",
+    expect: "Gmail takes over: it comes from stabl3.rental@gmail.com.",
   },
-  {
-    id: "alert-gmail-full",
-    label: "Gmail is full",
-    sends: "1 email to you",
-    expect: "Resend takes over: from rentals@stabl3.ca.",
-  },
+  { id: "alert-gmail-full", label: "Gmail is full", sends: "1 email to you", expect: "Resend only: from rentals@stabl3.ca." },
   {
     id: "alert-both-full",
     label: "Both are full",
@@ -37,16 +32,16 @@ const TESTS: Test[] = [
   },
   {
     id: "alert-resend-error",
-    label: "Gmail full, Resend refuses",
-    sends: "No email",
-    expect: "Nothing can go out: the alert waits in the Outbox, and Resend's refusal is written in the Email Log.",
+    label: "Resend refuses (bad key)",
+    sends: "1 email to you",
+    expect: "Gmail takes over, and the refusal is written in the Email Log.",
   },
   { id: "welcome", label: "Welcome email", sends: "1 email to you", expect: "The “you're on the list” email, through Resend (rentals@stabl3.ca)." },
   {
     id: "share",
     label: "Shared-unit email",
     sends: "1 email to you",
-    expect: "The “Marie shared a unit with you” email, through Gmail first like alerts.",
+    expect: "The “Marie shared a unit with you” email, through Resend.",
   },
   {
     id: "visit",
@@ -156,15 +151,15 @@ function passed(id: string, r: any): boolean {
   if (!r?.ok) return false;
   const channel = r.sent?.channel;
   switch (id) {
-    case "alert-auto":
     case "alert-resend-full":
-    case "share":
+    case "alert-resend-error":
       return channel === "gmail";
+    case "alert-auto":
     case "alert-gmail-full":
     case "welcome":
+    case "share":
       return channel === "resend";
     case "alert-both-full":
-    case "alert-resend-error":
       return !!r.sent?.waiting;
     case "visit":
       return /^sent/.test(r.owner) && /^sent/.test(r.confirmation);
@@ -232,7 +227,7 @@ const EmailTests = () => {
       done: ALL_ORDER.length,
       summary: failed.length
         ? `${ALL_ORDER.length - failed.length} of ${ALL_ORDER.length} did what they should.`
-        : `All ${ALL_ORDER.length} tests did what they should. 10 test emails are on their way to you.`,
+        : `All ${ALL_ORDER.length} tests did what they should. 11 test emails are on their way to you.`,
       failed,
     });
     setBusy(null);
@@ -251,7 +246,7 @@ const EmailTests = () => {
             {busy === "all" ? <CircularProgress size={18} color="inherit" /> : "Test all"}
           </Button>
           <Typography variant="caption" color="text.secondary">
-            10 emails to you · about 2 minutes · uses 12 of the 40 tests allowed per day
+            11 emails to you · about 2 minutes · uses 12 of the 40 tests allowed per day
           </Typography>
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
