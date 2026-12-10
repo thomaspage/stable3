@@ -83,6 +83,15 @@
         </div>
         <button type="button" class="solo" id="replay">Replay</button>
       </div>
+      <!-- Website only, with npm start: which units show as available (same as /test → scenarios). -->
+      <div class="bar" id="unitbar" hidden>
+        <div class="group" id="units">
+          <button type="button" data-u="real">Real data</button>
+          <button type="button" data-u="some">Some units available</button>
+          <button type="button" data-u="all">All available</button>
+          <button type="button" data-u="none">None available</button>
+        </div>
+      </div>
       <div class="bar" id="emailbar" hidden>
         <div class="group" id="email"></div>
       </div>
@@ -106,8 +115,15 @@
         all: ["phone", "phoneLand", "tablet", "tabletLand", "computer"],
       };
       var params = new URLSearchParams(location.search);
-      var state = { device: "phones", source: "loader", theme: "light", mirror: "on", email: params.get("email") || "alert" };
+      // Unit scenario (npm start only): the site's test mode, kept in localStorage like /test does.
+      var TEST_MODE_KEY = "stabl3:testMode";
+      var savedMode = localStorage.getItem(TEST_MODE_KEY);
+      var state = {
+        device: "phones", source: "loader", theme: "light", mirror: "on", email: params.get("email") || "alert",
+        units: savedMode === "some" || savedMode === "all" || savedMode === "none" ? savedMode : "real",
+      };
       var mail = null; // the email list from the dev server (subjects, senders, plain text)
+      var devServer = false; // true under npm start (the dev server answers /__emails/list.json)
 
       function pick(groupId, attr, key) {
         var group = document.getElementById(groupId);
@@ -117,6 +133,10 @@
           state[key] = b.getAttribute(attr);
           Array.prototype.forEach.call(group.children, function (c) { c.classList.toggle("on", c === b); });
           if (key === "theme") document.documentElement.classList.toggle("dark", state.theme === "dark");
+          if (key === "units") {
+            if (state.units === "real") localStorage.removeItem(TEST_MODE_KEY);
+            else localStorage.setItem(TEST_MODE_KEY, state.units);
+          }
           if (key === "source" || key === "email") showMailInfo();
           if (key !== "mirror") render();
         });
@@ -126,6 +146,7 @@
       pick("theme", "data-t", "theme");
       pick("mirror", "data-m", "mirror");
       pick("email", "data-e", "email");
+      pick("units", "data-u", "units");
       document.getElementById("replay").onclick = render;
       window.addEventListener("resize", function () { clearTimeout(window.__r); window.__r = setTimeout(render, 150); });
 
@@ -263,6 +284,11 @@
         var mirrorButtons = document.querySelectorAll("#mirror button");
         Array.prototype.forEach.call(mirrorButtons, function (b) { b.disabled = state.source === "loader" || keys.length < 2; });
         document.getElementById("replay").textContent = state.source === "loader" ? "Replay" : "Reload";
+        // Unit scenarios: only for the website, and only under npm start (test mode is off online).
+        document.getElementById("unitbar").hidden = !(state.source === "site" && devServer);
+        Array.prototype.forEach.call(document.querySelectorAll("#units button"), function (b) {
+          b.classList.toggle("on", b.getAttribute("data-u") === state.units);
+        });
       }
 
       // ---------------------------------------------------------------- emails
@@ -301,6 +327,8 @@
           .then(function (list) {
             if (!list || !list.emails || !list.emails.length) return false;
             mail = list;
+            devServer = true;
+            document.getElementById("unitbar").hidden = state.source !== "site";
             if (!list.emails.some(function (e) { return e.key === state.email; })) state.email = list.emails[0].key;
             document.getElementById("email").innerHTML = list.emails.map(function (e) {
               return '<button type="button" data-e="' + escText(e.key) + '"' + (e.key === state.email ? ' class="on"' : "") + ">" + escText(e.label) + "</button>";
@@ -433,11 +461,22 @@
         });
       }, 250);
 
-      // Start: light or dark like this computer (or ?theme=), then the emails if asked for
-      // (?source=emails) and the dev server has them.
+      // Start from the link's settings, if any: ?device=phones|tablets|computer|all,
+      // ?source=site, ?mirror=on|off, ?theme=light|dark (otherwise light or dark like this
+      // computer). Then the emails if asked for (?source=emails) and the dev server has them.
+      function preset(groupId, attr, key, value) {
+        var b = document.querySelector("#" + groupId + " [" + attr + '="' + value + '"]');
+        if (!b) return;
+        state[key] = value;
+        Array.prototype.forEach.call(document.getElementById(groupId).children, function (c) { c.classList.toggle("on", c === b); });
+        if (key === "theme") document.documentElement.classList.toggle("dark", value === "dark");
+      }
       var startTheme = params.get("theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-      if (startTheme === "dark") document.querySelector('#theme [data-t="dark"]').click();
-      else render();
+      preset("theme", "data-t", "theme", startTheme);
+      if (params.get("device")) preset("devices", "data-d", "device", params.get("device"));
+      if (params.get("mirror")) preset("mirror", "data-m", "mirror", params.get("mirror"));
+      if (params.get("source") === "site") preset("source", "data-s", "source", "site");
+      render();
       loadMailList().then(function (ok) {
         if (ok && params.get("source") === "emails") document.querySelector('#source [data-s="emails"]').click();
       });

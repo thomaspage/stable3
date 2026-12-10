@@ -29,6 +29,17 @@ export const getTestMode = (): TestMode | null => {
   return value === "none" || value === "some" || value === "all" ? value : null;
 };
 
+/** Switches scenario without leaving the page (clear Apollo's cache after, so data is re-fetched). */
+export const setTestMode = (mode: TestMode | null) => {
+  if (!isDev) return;
+  if (mode) localStorage.setItem(STORAGE_KEY, mode);
+  else localStorage.removeItem(STORAGE_KEY);
+  window.dispatchEvent(new Event(TEST_MODE_EVENT)); // e.g. the TEST MODE badge updates right away
+};
+
+/** Fired on this page when the scenario changes without a reload. */
+export const TEST_MODE_EVENT = "stabl3:testmodechange";
+
 /** Switches scenario and reloads (so cached Contentful data is re-fetched). */
 export const setTestModeAndReload = (mode: TestMode | null, path = window.location.pathname) => {
   if (!isDev) return;

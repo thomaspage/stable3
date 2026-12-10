@@ -94,6 +94,11 @@ var RESEND_MONTHLY_LIMIT_ = 2950;
 // emails, then unit alerts, then shares. (Alerts leave 10 on each channel: about 20 a day
 // stay free for visit requests, 2 emails each.)
 var KEEP_ = { health: 0, test: 0, visit: 0, welcome: 4, alert: 10, share: 20 };
+// Unit alerts and shared units go through Gmail first (from stabl3.rental@gmail.com, name
+// "STABL3"): from Resend (rentals@stabl3.ca) Gmail files them under Promotions. Resend takes
+// over once Gmail's allowance is used. Everything else (welcome, visit requests) stays Resend
+// first.
+var GMAIL_FIRST_ = { alert: true, share: true };
 
 // Self-tests (website /test page, on your computer only): SHA-256 fingerprint of the key in
 // .env.local (NOTIFY_SELFTEST_KEY). The key itself is never in this file.
@@ -1055,10 +1060,11 @@ function sectionRow_(title, text, extraHtml) {
   );
 }
 
-/** The address our alerts come from (what people should add to their contacts). */
+/** The address unit alerts come from (what the welcome email asks people to add to contacts). */
 function fromAddress_() {
   var c = cfg_();
-  return c.resendKey && c.resendFrom ? c.resendFrom : Session.getEffectiveUser().getEmail();
+  if (GMAIL_FIRST_.alert || !(c.resendKey && c.resendFrom)) return Session.getEffectiveUser().getEmail();
+  return c.resendFrom;
 }
 
 /**
@@ -1158,7 +1164,8 @@ var RESEND_LAST_CALL_ = 0; // Resend accepts about 2 requests a second
  * Throws an Error with .noCapacity when neither channel can send right now (the caller
  * decides: alerts wait in the Outbox, a share is refused).
  * opts.prefer = 'gmail': Gmail first (your own health alerts, so they arrive even if your
- * domain's email is the thing that's broken).
+ * domain's email is the thing that's broken). Alerts and shares are Gmail first anyway
+ * (GMAIL_FIRST_); self-tests pass opts.route ('alert' / 'share') to follow the same order.
  * opts.simulate (self-tests only): { resendFull, gmailFull, resendError }.
  */
 function sendMail_(msg, kind, opts) {
@@ -1167,7 +1174,8 @@ function sendMail_(msg, kind, opts) {
   var c = cfg_();
   var keep = KEEP_[kind] || 0;
   var notes = [];
-  var order = opts.prefer === 'gmail' ? ['gmail', 'resend'] : ['resend', 'gmail'];
+  var gmailFirst = opts.prefer === 'gmail' || !!GMAIL_FIRST_[opts.route || kind];
+  var order = gmailFirst ? ['gmail', 'resend'] : ['resend', 'gmail'];
 
   for (var i = 0; i < order.length; i++) {
     if (order[i] === 'resend') {
@@ -1694,12 +1702,13 @@ function sendHealthReport_(problems, canary, cap, weekly, forced) {
 // Every test email goes to you (REPORT_TO), never to anyone else.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Unit alerts go Gmail first, then Resend (GMAIL_FIRST_).
 var SELFTEST_SCENARIOS_ = {
   'alert-auto': { label: 'normal' },
-  'alert-resend-full': { label: 'Resend full, Gmail takes over', simulate: { resendFull: true } },
-  'alert-gmail-full': { label: 'Gmail full, Resend only', simulate: { gmailFull: true } },
+  'alert-resend-full': { label: 'Resend full, Gmail sends as usual', simulate: { resendFull: true } },
+  'alert-gmail-full': { label: 'Gmail full, Resend takes over', simulate: { gmailFull: true } },
   'alert-both-full': { label: 'both full, waits', simulate: { resendFull: true, gmailFull: true } },
-  'alert-resend-error': { label: 'Resend refuses, Gmail takes over', simulate: { resendError: true } },
+  'alert-resend-error': { label: 'Gmail full and Resend refuses, waits', simulate: { gmailFull: true, resendError: true } },
 };
 
 function handleSelfTest_(body) {
@@ -1722,13 +1731,20 @@ function handleSelfTest_(body) {
     var sent;
     if (sc) {
       sent = sendListingEmail_(sub, sampleListing_(), {
-        kind: 'test', simulate: sc.simulate || {}, subjectPrefix: '[Test: ' + sc.label + '] ',
+        kind: 'test', route: 'alert', simulate: sc.simulate || {}, subjectPrefix: '[Test: ' + sc.label + '] ',
       });
+    } else if (scenario === 'alert-to') {
+      // One unit alert exactly as subscribers get it (no "[Test]" in the subject), to an address
+      // you give: to see which inbox tab it lands in elsewhere. Key-protected like every test.
+      var to = String(body.to || '').trim().toLowerCase();
+      if (to.length > 254 || !EMAIL_RE.test(to)) return { ok: false, error: 'invalid_email' };
+      me = to;
+      sent = sendListingEmail_({ Email: to, Token: sub.Token }, sampleListing_(), { kind: 'test', route: 'alert' });
     } else if (scenario === 'welcome') {
       sent = sendWelcomeEmail_(sub, { kind: 'test', subjectPrefix: '[Test] ' });
     } else if (scenario === 'share') {
       sent = sendShareEmail_(me, sub.Token, sampleListing_(), 'Marie Tremblay',
-        'Saw this and thought of you, it is close to your work!', { kind: 'test', subjectPrefix: '[Test] ' });
+        'Saw this and thought of you, it is close to your work!', { kind: 'test', route: 'share', subjectPrefix: '[Test] ' });
     } else if (scenario === 'visit') {
       // A sample visit request through the real path (saved in Visit Requests as "[Test]");
       // both emails come to you.

@@ -1,9 +1,11 @@
-import { gql, useQuery } from "@apollo/client";
+import { useState } from "react";
+import { gql, useApolloClient, useQuery } from "@apollo/client";
 import { Box, Button, Chip, Container, Link as MuiLink, PaletteMode, Paper, Typography } from "@mui/material";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import { Link } from "react-router-dom";
 import ThemeSelector from "components/ThemeSelector";
 import { usePageTitle } from "../hooks/usePageTitle";
-import { getTestMode, setTestModeAndReload, TestMode, TEST_MODES } from "./testMode";
+import { getTestMode, setTestMode, TestMode, TEST_MODES } from "./testMode";
 import EmailTests from "./EmailTests";
 
 /**
@@ -61,7 +63,16 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 
 const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   usePageTitle("Test pages | STABL3");
-  const current = getTestMode();
+  // The picked scenario is saved (localStorage), so it's still selected after Back.
+  const [current, setCurrent] = useState<TestMode | null>(getTestMode());
+  const client = useApolloClient();
+  const choose = (mode: TestMode | null) => {
+    if (mode === current) return;
+    setTestMode(mode);
+    setCurrent(mode);
+    // Drop data fetched under the old scenario: section 3 and every page re-fetch with the new one.
+    client.resetStore().catch(() => {});
+  };
   const { data } = useQuery(LISTING_IDS_QUERY);
   const items: any[] = data?.listingCollection?.items?.filter(Boolean) ?? [];
   const available = items.find((l) => !l.rented);
@@ -112,34 +123,78 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               <Paper
                 key={s.title}
                 variant="outlined"
-                onClick={() => setTestModeAndReload(s.mode, "/listings")}
+                role="button"
+                aria-pressed={active}
+                tabIndex={0}
+                onClick={() => choose(s.mode)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(s.mode); } }}
                 sx={{
+                  position: "relative",
                   p: 2,
+                  pb: active ? 7 : 2,
                   borderRadius: 2,
                   cursor: "pointer",
                   borderWidth: 2,
                   borderColor: active ? "primary.main" : "divider",
+                  bgcolor: active ? "action.selected" : "transparent",
                   "&:hover": { borderColor: "primary.main" },
                 }}
               >
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
                   <Typography fontWeight={700}>{s.title}</Typography>
-                  {active && <Chip size="small" color="primary" label="Current" />}
+                  {active && <Chip size="small" color="primary" label="Selected" />}
                 </Box>
                 <Typography variant="body2" color="text.secondary">
                   {s.description}
                 </Typography>
+                {active && (
+                  <Button
+                    variant="contained"
+                    size="small"
+                    endIcon={<ArrowForwardIcon />}
+                    // A new tab (fresh load, so the listings page starts with this scenario's data);
+                    // this page stays open with the scenario selected.
+                    onClick={(e) => { e.stopPropagation(); window.open("/listings", "_blank", "noopener"); }}
+                    sx={{ position: "absolute", right: 12, bottom: 12, borderRadius: 999, boxShadow: 3 }}
+                  >
+                    Open
+                  </Button>
+                )}
               </Paper>
             );
           })}
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-          Clicking a scenario opens the listings page. While a test scenario is on, a red “TEST MODE” badge
-          shows in the bottom-left corner of every page.
+          Click a scenario to select it: section 3 follows it, and it stays selected when you come back. “Open”
+          goes to the listings page with it. While a test scenario is on, a red “TEST MODE” badge shows in the
+          bottom-left corner of every page.
         </Typography>
       </Section>
 
-      <Section title={`2. Pages to check — ${current ? TEST_MODES[current] : "real data"}`}>
+      <Section title="2. Preview: website and emails on every screen size">
+        <Box sx={{ py: 1, borderTop: 1, borderColor: "divider" }}>
+          <Button
+            variant="contained"
+            href="/loading-devices.html?source=site&device=all&mirror=on&theme=light"
+            sx={{ mb: 1 }}
+          >
+            Open the preview
+          </Button>
+          <Typography variant="body2" color="text.secondary">
+            The one page for most checks: the website, the loading screen and every email, on phones, tablets and a
+            computer (upright and sideways) side by side. It opens on the listings page, all devices, light mode,
+            Mirror on (going to a page, scrolling or tapping in one frame does the same in all of them). The buttons
+            at the top switch devices, website / loading screen / emails, light or dark, Mirror, and which units
+            show as available (the same scenarios as above).
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            The emails are built from your current <code>backend/get-notified/Code.gs</code> each time you reload;
+            nothing is sent. Without the dev server, <code>npm run preview:emails</code> writes them to files.
+          </Typography>
+        </Box>
+      </Section>
+
+      <Section title={`3. Pages to check — ${current ? TEST_MODES[current] : "real data"}`}>
         {pages.map((p) => (
           <Box key={p.label} sx={{ py: 1, borderTop: 1, borderColor: "divider" }}>
             {p.to ? (
@@ -165,46 +220,7 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         </Box>
       </Section>
 
-      <Section title="3. Loading screen">
-        {[
-          {
-            label: "Phone / tablet / computer",
-            href: "/loading-devices.html",
-            note: "The loading screen or the real site in phone, tablet and computer frames (upright and sideways), all on one screen. With Mirror on, going to a page, scrolling or pressing a button in one frame does the same in all of them.",
-          },
-        ].map((p) => (
-          <Box key={p.href} sx={{ py: 1, borderTop: 1, borderColor: "divider" }}>
-            <MuiLink href={p.href} fontWeight={700}>
-              {p.label}
-            </MuiLink>
-            <Typography variant="body2" color="text.secondary">
-              {p.note}
-            </Typography>
-          </Box>
-        ))}
-      </Section>
-
-      <Section title="4. Email previews">
-        <Box sx={{ py: 1, borderTop: 1, borderColor: "divider" }}>
-          <MuiLink href="/loading-devices.html?source=emails" fontWeight={700}>
-            Emails on phone / tablet / computer
-          </MuiLink>
-          <Typography variant="body2" color="text.secondary">
-            The “unit available”, “shared by a friend” and “you're on the list” emails in phone, tablet and computer
-            frames, light or dark, built from your current <code>backend/get-notified/Code.gs</code> each time you
-            reload (nothing is sent). Shows the subject and preview line the inbox shows, and the plain-text version.
-            Only works here, with <code>npm start</code> running.
-          </Typography>
-        </Box>
-        <Box sx={{ py: 1, borderTop: 1, borderColor: "divider" }}>
-          <Typography variant="body2" color="text.secondary">
-            Without the dev server: <code>npm run preview:emails</code> writes the same emails to files and opens
-            them.
-          </Typography>
-        </Box>
-      </Section>
-
-      <Section title="5. Email system tests">
+      <Section title="4. Email system tests">
         <EmailTests />
         <Box sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
           <Typography fontWeight={700}>Book a Visit backups</Typography>

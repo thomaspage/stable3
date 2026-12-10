@@ -99,7 +99,9 @@ export const PRICE_RANGE = {
 /**
  * External URLs used throughout the application
  */
-const STABL3_EMAIL_ADDRESS = "stabl3.rental@gmail.com";
+// The public address: ImprovMX forwards it to stabl3.rental@gmail.com, so the Gmail address
+// never shows on the site.
+const STABL3_EMAIL_ADDRESS = "rentals@stabl3.ca";
 
 export const EXTERNAL_URLS = {
   // The plain form link: no "?usp=sharing&ouid=…" (Google adds those when copying a share

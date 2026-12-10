@@ -15,15 +15,20 @@ const TESTS: Test[] = [
     id: "alert-auto",
     label: "Unit alert: normal",
     sends: "1 email to you",
-    expect: "Goes through Resend, from your @stabl3.ca address (through Gmail while Resend isn't set up).",
+    expect: "Alerts go through Gmail first: from STABL3 <stabl3.rental@gmail.com> (more likely to land in Primary).",
   },
   {
     id: "alert-resend-full",
     label: "Resend is full",
     sends: "1 email to you",
-    expect: "Gmail takes over: it comes from stabl3.rental@gmail.com.",
+    expect: "Nothing changes for alerts: Gmail sends it as usual.",
   },
-  { id: "alert-gmail-full", label: "Gmail is full", sends: "1 email to you", expect: "Resend only: from your @stabl3.ca address." },
+  {
+    id: "alert-gmail-full",
+    label: "Gmail is full",
+    sends: "1 email to you",
+    expect: "Resend takes over: from rentals@stabl3.ca.",
+  },
   {
     id: "alert-both-full",
     label: "Both are full",
@@ -32,18 +37,23 @@ const TESTS: Test[] = [
   },
   {
     id: "alert-resend-error",
-    label: "Resend refuses (bad key)",
-    sends: "1 email to you",
-    expect: "Gmail takes over, and the refusal is written in the Email Log.",
+    label: "Gmail full, Resend refuses",
+    sends: "No email",
+    expect: "Nothing can go out: the alert waits in the Outbox, and Resend's refusal is written in the Email Log.",
   },
-  { id: "welcome", label: "Welcome email", sends: "1 email to you", expect: "The “you're on the list” email, normal route." },
-  { id: "share", label: "Shared-unit email", sends: "1 email to you", expect: "The “Marie shared a unit with you” email, normal route." },
+  { id: "welcome", label: "Welcome email", sends: "1 email to you", expect: "The “you're on the list” email, through Resend (rentals@stabl3.ca)." },
+  {
+    id: "share",
+    label: "Shared-unit email",
+    sends: "1 email to you",
+    expect: "The “Marie shared a unit with you” email, through Gmail first like alerts.",
+  },
   {
     id: "visit",
     label: "Visit request",
     sends: "2 emails to you",
     expect:
-      "Saved in the Visit Requests tab as “[Test]”, then the “Visit request” email (replying answers the applicant) and the “We got your visit request” confirmation.",
+      "Saved in the Visit Requests tab as “[Test]”, then the “Visit Request” email from “Test Person via STABL3” (replying answers the applicant) and the “We received your visit request” confirmation.",
   },
   {
     id: "canary",
@@ -133,25 +143,99 @@ function describe(r: any): { severity: "success" | "info" | "warning" | "error";
   return { severity: "info", lines: [JSON.stringify(r).slice(0, 300)] };
 }
 
+// "Test all": every test in this order. The delivery check is read last, a minute after its
+// emails were sent, so they have time to arrive.
+const ALL_ORDER = [
+  "status", "alert-auto", "alert-resend-full", "alert-gmail-full", "alert-both-full", "alert-resend-error",
+  "welcome", "share", "visit", "canary", "health", "canary-check",
+];
+const CANARY_WAIT_MS = 60_000;
+
+/** Did this test do what it should? (Some tests are meant to fall back or hold the email.) */
+function passed(id: string, r: any): boolean {
+  if (!r?.ok) return false;
+  const channel = r.sent?.channel;
+  switch (id) {
+    case "alert-auto":
+    case "alert-resend-full":
+    case "share":
+      return channel === "gmail";
+    case "alert-gmail-full":
+    case "welcome":
+      return channel === "resend";
+    case "alert-both-full":
+    case "alert-resend-error":
+      return !!r.sent?.waiting;
+    case "visit":
+      return /^sent/.test(r.owner) && /^sent/.test(r.confirmation);
+    case "canary-check":
+    case "canary":
+      return !r.canary?.problems?.length;
+    case "health":
+      return !r.problems?.length;
+    case "status":
+      return !!r.status;
+    default:
+      return !!channel && !r.sent?.waiting;
+  }
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const EmailTests = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, any>>({});
+  const [all, setAll] = useState<{ step: string; done: number; summary?: string; failed?: string[] } | null>(null);
 
-  const run = async (id: string) => {
-    setBusy(id);
+  const call = async (id: string) => {
     try {
       const res = await fetch("/__selftest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scenario: id }),
       });
-      const json = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
-      setResults((prev) => ({ ...prev, [id]: json }));
+      return await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
     } catch (err: any) {
-      setResults((prev) => ({ ...prev, [id]: { ok: false, error: err?.message || String(err) } }));
-    } finally {
-      setBusy(null);
+      return { ok: false, error: err?.message || String(err) };
     }
+  };
+
+  const run = async (id: string) => {
+    setBusy(id);
+    const json = await call(id);
+    setResults((prev) => ({ ...prev, [id]: json }));
+    setBusy(null);
+  };
+
+  const runAll = async () => {
+    setBusy("all");
+    setResults({});
+    const failed: string[] = [];
+    let canarySentAt = 0;
+    for (let i = 0; i < ALL_ORDER.length; i++) {
+      const id = ALL_ORDER[i];
+      const label = TESTS.find((t) => t.id === id)?.label || id;
+      if (id === "canary-check") {
+        const wait = Math.max(0, CANARY_WAIT_MS - (Date.now() - canarySentAt));
+        setAll({ step: `Waiting ${Math.round(wait / 1000)} s for the delivery check emails to arrive…`, done: i });
+        await sleep(wait);
+      }
+      setAll({ step: `Running: ${label}`, done: i });
+      const json = await call(id);
+      if (id === "canary") canarySentAt = Date.now();
+      setResults((prev) => ({ ...prev, [id]: json }));
+      if (!passed(id, json)) failed.push(label);
+      if (json?.error === "rate_limited" || json?.error === "unauthorized" || json?.error === "unknown_action") break;
+    }
+    setAll({
+      step: "",
+      done: ALL_ORDER.length,
+      summary: failed.length
+        ? `${ALL_ORDER.length - failed.length} of ${ALL_ORDER.length} did what they should.`
+        : `All ${ALL_ORDER.length} tests did what they should. 10 test emails are on their way to you.`,
+      failed,
+    });
+    setBusy(null);
   };
 
   return (
@@ -161,13 +245,37 @@ const EmailTests = () => {
         subject (e.g. “[Test: Resend full, Gmail takes over]”). Every email also appears in the Email Log tab of the
         notification sheet. Needs the dev server restarted after changes to <code>src/setupProxy.js</code>.
       </Typography>
+      <Box sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+          <Button variant="contained" size="small" onClick={runAll} disabled={!!busy} sx={{ minWidth: 210 }}>
+            {busy === "all" ? <CircularProgress size={18} color="inherit" /> : "Test all"}
+          </Button>
+          <Typography variant="caption" color="text.secondary">
+            10 emails to you · about 2 minutes · uses 12 of the 40 tests allowed per day
+          </Typography>
+        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          Runs every test below in order and reads the delivery check last (a minute after its emails leave). Each
+          result appears under its own button.
+        </Typography>
+        {all && (all.step || all.summary) && (
+          <Alert
+            severity={all.summary ? (all.failed?.length ? "warning" : "success") : "info"}
+            sx={{ mt: 1, py: 0, "& .MuiAlert-message": { whiteSpace: "pre-line" } }}
+          >
+            {all.summary
+              ? [all.summary, ...(all.failed?.length ? [`Check: ${all.failed.join(", ")}.`] : [])].join("\n")
+              : `${all.step} (${all.done} of ${ALL_ORDER.length} done)`}
+          </Alert>
+        )}
+      </Box>
       {TESTS.map((t) => {
         const d = describe(results[t.id]);
         return (
           <Box key={t.id} sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
               <Button variant="outlined" size="small" onClick={() => run(t.id)} disabled={!!busy} sx={{ minWidth: 210 }}>
-                {busy === t.id ? <CircularProgress size={18} /> : t.label}
+                {busy === t.id || (busy === "all" && all?.step.endsWith(t.label)) ? <CircularProgress size={18} /> : t.label}
               </Button>
               <Typography variant="caption" color="text.secondary">
                 {t.sends}

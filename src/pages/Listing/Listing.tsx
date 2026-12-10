@@ -594,11 +594,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         })}
       >
         <Button
-          onClick={() => {
-            // Ensure listings open in list view when returning from a single listing
-            localStorage.setItem('listingsView', 'list');
-            navigate("/listings");
-          }}
+          onClick={() => navigate("/listings") /* the listings page always opens in list view */}
           startIcon={<NavigateBefore sx={{ fontSize: { xs: 24, sm: 28 } }} />}
           // Pulled left so the arrow lines up with the photos' left edge, the same way the
           // Share button lines up with their right edge. A bit smaller on phones.

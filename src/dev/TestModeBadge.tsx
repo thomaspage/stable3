@@ -1,13 +1,20 @@
+import { useEffect, useState } from "react";
 import { Box, Button } from "@mui/material";
 import { Science } from "@mui/icons-material";
-import { getTestMode, setTestModeAndReload, TEST_MODES } from "./testMode";
+import { getTestMode, setTestModeAndReload, TEST_MODE_EVENT, TEST_MODES } from "./testMode";
 
 /**
  * Bottom-left reminder shown on every page while a local test scenario is on.
  * Only rendered under `npm start` (see App.tsx).
  */
 const TestModeBadge = () => {
-  const mode = getTestMode();
+  const [mode, setMode] = useState(getTestMode());
+  // Follow scenario changes made without a reload (the /test page's scenario cards).
+  useEffect(() => {
+    const update = () => setMode(getTestMode());
+    window.addEventListener(TEST_MODE_EVENT, update);
+    return () => window.removeEventListener(TEST_MODE_EVENT, update);
+  }, []);
   if (!mode) return null;
 
   return (

@@ -123,12 +123,16 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     i18n: { language },
   } = useTranslation();
 
-  // Get and restore user's preferred view from localStorage
-  const savedView = localStorage.getItem("listingsView");
-
-  const [view, setView] = useState<"map" | "list">(
-    (savedView as "map" | "list") || "list"
+  // The listings page always opens in list view (from the 404 page, the logo, "Back to
+  // Listings"…); Map is a choice for this visit only. A page can still ask for the map once by
+  // setting "listingsView" just before opening it (e.g. /test → "Listings — map view").
+  const [view, setView] = useState<"map" | "list">(() =>
+    localStorage.getItem("listingsView") === "map" ? "map" : "list"
   );
+  // Used once: cleared after the page opens (not in the initializer, which React may run twice).
+  useEffect(() => {
+    localStorage.removeItem("listingsView");
+  }, []);
   const [activeListingId, setActiveListingId] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterTypes>({});
   // Bump to force the <Filters> sidebar to remount with fresh local state
@@ -244,11 +248,6 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       amenities: Array.from(new Set<string>(allAmenities)).sort(),
     });
   }, [data, filterOptions.bedrooms.length]);
-
-  // Persist user's view preference to localStorage
-  useEffect(() => {
-    localStorage.setItem("listingsView", view);
-  }, [view]);
 
   // Client-side sqft filter (Contentful doesn't support squareFootage range queries).
   const matchesSqft = (listing: any) => {
