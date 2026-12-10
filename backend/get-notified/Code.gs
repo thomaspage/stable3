@@ -769,8 +769,13 @@ function sendListingEmail_(sub, listing, opts) {
   opts = opts || {};
   var c = cfg_();
   var u = unitParts_(listing);
-  var facts = [
+  // "1 bed/1 bath · $1,100 · Gatineau"
+  var rooms = [
     listing.bedrooms ? listing.bedrooms + ' bed' : '',
+    listing.bathrooms ? listing.bathrooms + ' bath' : '',
+  ].filter(Boolean).join('/');
+  var facts = [
+    rooms,
     listing.price ? formatPrice_(listing.price) : '',
     listing.city || '',
   ].filter(Boolean).join(' · ') || u.title;
@@ -1751,6 +1756,14 @@ function handleSelfTest_(body) {
       sent = sendListingEmail_({ Email: to, Token: sub.Token }, sampleListing_(), {
         kind: 'test', route: 'alert', plainSubject: body.subject === 'plain',
       });
+    } else if (scenario === 'share-to') {
+      // One "X shared a unit with you" email to an address you give, sent directly (the
+      // website's 6-hour "already sent to this person" rule doesn't apply). Inbox-tab tests.
+      var shareTo = String(body.to || '').trim().toLowerCase();
+      if (shareTo.length > 254 || !EMAIL_RE.test(shareTo)) return { ok: false, error: 'invalid_email' };
+      me = shareTo;
+      sent = sendShareEmail_(shareTo, sub.Token, sampleListing_(), 'STABL3 Test',
+        'Test from the STABL3 website, please ignore.', { kind: 'test', route: 'share' });
     } else if (scenario === 'welcome') {
       sent = sendWelcomeEmail_(sub, { kind: 'test', subjectPrefix: '[Test] ' });
     } else if (scenario === 'share') {

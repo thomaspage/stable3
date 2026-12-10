@@ -8,8 +8,6 @@ import {
   Typography,
   Paper,
   Box,
-  Grow,
-  alpha,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
@@ -47,6 +45,7 @@ import { formatCurrency, formatDateWithOrdinal, photoUrl } from "../../utils";
 import { useGeocodedLocations } from "../../geocode";
 import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "../../components/GetNotified";
+import NoUnitsCard from "./NoUnitsCard";
 import LogoLoader from "../../components/LogoLoader";
 import { NotFoundContainer } from "../NotFound/NotFound.styles";
 import { NotFoundCard, NotFoundTitle, NotFoundBody } from "../NotFound/NotFound.styles";
@@ -170,10 +169,13 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
   // Arriving from another page's BOOK A VISIT (e.g. the 404 page): open the
   // unit picker, then clear the flag so a refresh/back doesn't reopen it.
+  // (/test's all-pop-ups page opens it with ?preview=pick-unit, npm start only.)
   useEffect(() => {
-    if ((location.state as { openBookVisit?: boolean } | null)?.openBookVisit) {
+    const previewPicker = process.env.NODE_ENV === "development" &&
+      new URLSearchParams(location.search).get("preview") === "pick-unit";
+    if ((location.state as { openBookVisit?: boolean } | null)?.openBookVisit || previewPicker) {
       setBookDialogOpen(true);
-      navigate(location.pathname, { replace: true, state: null });
+      if (!previewPicker) navigate(location.pathname, { replace: true, state: null });
     }
   }, [location.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -337,53 +339,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   // Floating "pop-up" card (always shown, not dismissible). Same look in both
   // views; positioning is handled by the wrapper at each call site (sticky in
   // list view, absolute over the map in map view).
-  const noUnitsBanner = (
-    <Grow in appear timeout={400}>
-      <Paper
-        elevation={12}
-        role="status"
-        sx={{
-          position: "relative",
-          pointerEvents: "auto",
-          width: "100%",
-          maxWidth: 560,
-          px: { xs: 3, sm: 4.5 },
-          py: { xs: 3, sm: 3.5 },
-          borderRadius: 4,
-          textAlign: "center",
-          borderTop: "6px solid",
-          borderColor: "primary.main", // same orange as the Contact Us button
-          bgcolor: (theme) => alpha(theme.palette.background.paper, 0.94),
-          backdropFilter: "blur(6px)",
-          boxShadow: "0 18px 50px rgba(0,0,0,0.35)",
-        }}
-      >
-        <Typography variant="h5" fontWeight={700}>
-          Sorry, no units are currently available.
-        </Typography>
-        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
-          All of our units are rented at the moment. Please check back soon, or contact
-          STABL3 to hear about upcoming availabilities.
-        </Typography>
-        <Box sx={{ mt: 2.5, display: "flex", gap: 1.5, justifyContent: "center", flexWrap: "wrap" }}>
-          <GetNotifiedButton
-            source="no-units-card"
-            variant="contained"
-            sx={{ borderRadius: 999, px: 3 }}
-          />
-          <Button
-            startIcon={<Help />}
-            variant="contained"
-            sx={{ borderRadius: 999, px: 3 }}
-            href={EXTERNAL_URLS.EMAIL}
-                    onClick={() => track("Contact Us Clicked", { source: "listings page" })}
-          >
-            Contact Us
-          </Button>
-        </Box>
-      </Paper>
-    </Grow>
-  );
+  const noUnitsBanner = <NoUnitsCard />;
 
   /**
    * Handler for when a map popup/marker is clicked

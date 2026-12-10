@@ -481,6 +481,11 @@ const ShareButton = ({
             <Typography color="text.secondary" sx={{ mt: 1 }}>
               We emailed <strong>{toEmail.trim()}</strong> this unit, from you.
             </Typography>
+            {/* Emails from a new sender often land in spam (Outlook/Hotmail especially). */}
+            <Typography color="text.secondary" sx={{ mt: 1 }}>
+              Let your friend know it may land in their{" "}
+              <Box component="strong" sx={{ color: "text.primary" }}>spam or junk</Box> folder.
+            </Typography>
             <Box sx={{ display: "flex", gap: 1, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
               <Button
                 variant="outlined"

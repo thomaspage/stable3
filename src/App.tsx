@@ -29,6 +29,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 // Keep `process.env.NODE_ENV === "development"` written inline in each line:
 // that is what lets the production build drop the src/dev files completely.
 const TestPages = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/TestPages")) : null;
+const PopupGallery = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/PopupGallery")) : null;
+const PopupView = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/PopupView")) : null;
 const TestModeBadge = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/TestModeBadge")) : null;
 const devLinks: ApolloLink[] =
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -148,6 +150,26 @@ function App() {
                   element={
                     <Suspense fallback={null}>
                       <TestPages setMode={setMode} />
+                    </Suspense>
+                  }
+                />
+              )}
+              {PopupGallery && (
+                <Route
+                  path="test/popups"
+                  element={
+                    <Suspense fallback={null}>
+                      <PopupGallery setMode={setMode} />
+                    </Suspense>
+                  }
+                />
+              )}
+              {PopupView && (
+                <Route
+                  path="test/popup"
+                  element={
+                    <Suspense fallback={null}>
+                      <PopupView />
                     </Suspense>
                   }
                 />

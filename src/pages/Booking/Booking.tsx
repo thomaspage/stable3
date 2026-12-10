@@ -7,8 +7,6 @@ import {
   Avatar,
   Button,
   Chip,
-  Dialog,
-  DialogContent,
   TextField,
   Typography,
   IconButton,
@@ -21,7 +19,6 @@ import {
   Snackbar,
   useTheme,
 } from "@mui/material";
-import CheckCircleOutline from "@mui/icons-material/CheckCircleOutline";
 import CheckIcon from "@mui/icons-material/Check";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -44,7 +41,8 @@ import { track } from "../../analytics";
 import NavigateBefore from "@mui/icons-material/NavigateBefore";
 import { gql, useQuery } from "@apollo/client";
 import { EXTERNAL_URLS } from "../../constants";
-import GetNotifiedButton from "../../components/GetNotified";
+import VisitSentDialog from "./VisitSentDialog";
+import { DRAFT_PREFIX, loadBookingDraft } from "./bookingDraft";
 import { useGeocodedLocation, useReverseGeocodedAddress } from "../../geocode";
 import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
@@ -251,15 +249,9 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
   // Draft of this form, kept in the browser tab (sessionStorage) while it's being filled in,
   // so nothing is lost on a reload or a Back press. Cleared once the request is sent, and
-  // gone when the tab is closed (nothing personal stays on a shared computer).
-  const draftKey = `stabl3:bookingDraft:${id}`;
-  const [draft] = useState<Record<string, any>>(() => {
-    try {
-      return JSON.parse(sessionStorage.getItem(draftKey) || "{}") || {};
-    } catch {
-      return {};
-    }
-  });
+  // gone when the tab is closed (nothing personal stays on a shared computer). See bookingDraft.ts.
+  const draftKey = `${DRAFT_PREFIX}${id}`;
+  const [draft] = useState<Record<string, any>>(() => loadBookingDraft(draftKey));
 
   const [email, setEmail] = useState<string>(draft.email ?? "");
   const [emailTouched, setEmailTouched] = useState(false);
@@ -318,6 +310,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         JSON.stringify({
           email, occupantCounts, occupantOtherText, dateDay, dateMonth, dateYear, reasonForMove,
           leaseHolders, hasAnimals, dogCount, catCount, otherAnimalCount, otherAnimalText, smokerAny, additional,
+          savedAt: Date.now(),
         })
       );
     } catch {
@@ -401,12 +394,12 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     setSnack({ open: true, severity, message });
   const closeSnack = () => setSnack(s => ({ ...s, open: false }));
 
-  // Test page only (npm start): ?preview=sent opens the "Thank you!" window, ?preview=errors
-  // marks every missed section in red, without sending anything.
+  // Test page only (npm start): ?preview=errors marks every missed section in red, without
+  // sending anything.
   const previewMode = process.env.NODE_ENV === "development"
     ? new URLSearchParams(window.location.search).get("preview")
     : null;
-  const [submitted, setSubmitted] = useState(previewMode === "sent");
+  const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [website, setWebsite] = useState(""); // honeypot: real visitors never fill this
 
@@ -1177,55 +1170,16 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         </Alert>
       </Snackbar>
 
-      {/* Success dialog — opens after a successful submission */}
-      {/* Same spacing everywhere: 24 px between the blocks (text, separator, each button). */}
-      <Dialog
+      {/* Success window: opens after a successful submission */}
+      <VisitSentDialog
         open={submitted}
         onClose={() => setSubmitted(false)}
-        maxWidth="xs"
-        fullWidth
-        aria-labelledby="visit-sent-title"
-        PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
-      >
-        <DialogContent sx={{ textAlign: "center", px: { xs: 3, sm: 4 }, pt: 4, pb: 4 }}>
-          <CheckCircleOutline sx={{ fontSize: 56, color: "primary.main", display: "block", mx: "auto", mb: 1.5 }} />
-          <Typography id="visit-sent-title" variant="h5" component="h2" fontWeight={700}>
-            Thank you!
-          </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5 }}>
-            Your visit request was sent. We'll reply to your email as soon as possible to schedule your visit.
-          </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
-            Please keep an eye on your inbox, and your{" "}
-            <Box component="strong" sx={{ color: "text.primary" }}>spam</Box> folder just in case.
-          </Typography>
-
-          <Box sx={{ mt: 3, pt: 3, borderTop: 1, borderColor: "divider" }}>
-            <Typography variant="body2" color="text.secondary">
-              Want to hear about other units as they become available?
-            </Typography>
-            <GetNotifiedButton
-              source="booking-confirmation"
-              variant="outlined"
-              sx={{ mt: 1.5, borderRadius: 999, px: 2.5 }}
-            />
-          </Box>
-
-          <Button
-            variant="contained"
-            size="large"
-            disableElevation
-            onClick={() => {
-              setSubmitted(false);
-              if (id) navigate(`/listings/${id}`);
-              else navigate("/listings");
-            }}
-            sx={{ mt: 3, textTransform: "uppercase", minWidth: 180 }}
-          >
-            Back to listing
-          </Button>
-        </DialogContent>
-      </Dialog>
+        onBack={() => {
+          setSubmitted(false);
+          if (id) navigate(`/listings/${id}`);
+          else navigate("/listings");
+        }}
+      />
     </BookingContainer>
   );
 };

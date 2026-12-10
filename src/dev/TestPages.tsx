@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { gql, useApolloClient, useQuery } from "@apollo/client";
-import { Box, Button, Chip, Container, Link as MuiLink, PaletteMode, Paper, Typography } from "@mui/material";
+import { Box, Button, Chip, Container, Dialog, Link as MuiLink, PaletteMode, Paper, Typography } from "@mui/material";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import { Link } from "react-router-dom";
 import ThemeSelector from "components/ThemeSelector";
-import GetNotifiedButton from "components/GetNotified";
-import ShareButton from "components/ShareButton";
+import { POPUPS } from "./popupPreviews";
+import { clearBookingDrafts } from "../pages/Booking/bookingDraft";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { getTestMode, setTestMode, TestMode, TEST_MODES } from "./testMode";
 import EmailTests from "./EmailTests";
@@ -82,55 +82,15 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
   const openListings = (view: "list" | "map") => () => localStorage.setItem("listingsView", view);
 
-  // Section 4: pop-ups shown right here in a given state; nothing is sent. Each click remounts
-  // the window (new key) so it opens fresh.
+  // Section 4: pop-ups shown right here in the picked state; nothing is sent. Each click remounts
+  // the window (new key) so it opens fresh. Only "Missed sections in red" goes to its page;
+  // the unit picker (part of the listings page) opens in a window showing that page.
   const [popup, setPopup] = useState<{ id: string; n: number } | null>(null);
   const show = (id: string) => setPopup((p) => ({ id, n: (p?.n ?? 0) + 1 }));
   const anyUnit = available || items[0];
-  const notifyPreviews: Record<string, { status: "idle" | "success" | "error"; email?: string }> = {
-    "notify-form": { status: "idle" },
-    "notify-success": { status: "success", email: "you@example.com" },
-    "notify-error": { status: "error", email: "you@example.com" },
-  };
-  const sharePreviews: Record<string, { view: "targets" | "email" | "sent" | "qr"; toEmail?: string; error?: string }> = {
-    "share-targets": { view: "targets" },
-    "share-email": { view: "email", toEmail: "friend@example.com" },
-    "share-sent": { view: "sent", toEmail: "friend@example.com" },
-    "share-error": { view: "email", toEmail: "friend@example.com", error: "Sorry, it didn't go through. Try again, or use your own email app." },
-    "share-qr": { view: "qr" },
-  };
-  const popupGroups: { title: string; note?: string; items: { label: string; id?: string; to?: string; state?: any }[] }[] = [
-    {
-      title: "Get Notified",
-      items: [
-        { label: "Sign-up form", id: "notify-form" },
-        { label: "“You're on the list!”", id: "notify-success" },
-        { label: "Sign-up failed", id: "notify-error" },
-      ],
-    },
-    {
-      title: "Share",
-      note: "On the share options, “Copy link” shows the “Link copied” message.",
-      items: [
-        { label: "Share options", id: "share-targets" },
-        { label: "Email a friend", id: "share-email" },
-        { label: "“Sent!”", id: "share-sent" },
-        { label: "Send failed", id: "share-error" },
-        { label: "QR code", id: "share-qr" },
-      ],
-    },
-    {
-      title: "Book a Visit",
-      note: anyUnit ? undefined : "Needs a unit (loading…).",
-      items: anyUnit
-        ? [
-            { label: "“Thank you!” window", to: `/listings/${anyUnit.sys.id}/book?preview=sent` },
-            { label: "Missed sections in red", to: `/listings/${anyUnit.sys.id}/book?preview=errors` },
-            { label: "Unit picker (header button)", to: "/listings", state: { openBookVisit: true } },
-          ]
-        : [],
-    },
-  ];
+  const shown = popup && POPUPS.find((p) => p.id === popup.id);
+  const groups = Array.from(new Set(POPUPS.map((p) => p.group)));
+  const [cleared, setCleared] = useState<string | null>(null);
 
   const pages: { label: string; to?: string; onClick?: () => void; note: string }[] = [
     { label: "Listings — list view", to: "/listings", onClick: openListings("list"), note: "Tiles, the no-units card, the header button." },
@@ -273,52 +233,72 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       </Section>
 
       <Section title="4. Pop-ups and confirmations">
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          Every window and confirmation, already in the state you pick. Nothing is sent and no one is signed up.
-        </Typography>
-        {popupGroups.map((g) => (
-          <Box key={g.title} sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mb: 1 }}>
+          <Button variant="contained" onClick={() => window.open("/test/popups", "_blank", "noopener")}>
+            See all of them on one page
+          </Button>
+          <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 220 }}>
+            Opens a new tab with every pop-up side by side (phone or computer size). Or open one at a time below,
+            already in the state you pick. Nothing is sent and no one is signed up.
+          </Typography>
+        </Box>
+        {groups.map((g) => (
+          <Box key={g} sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
             <Typography fontWeight={700} sx={{ mb: 1 }}>
-              {g.title}
+              {g}
             </Typography>
             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-              {g.items.map((it) =>
-                it.to ? (
-                  <Button key={it.label} size="small" variant="outlined" component={Link} to={it.to} state={it.state}>
-                    {it.label}
+              {POPUPS.filter((p) => p.group === g).map((p) => {
+                const page = p.page?.(anyUnit);
+                return p.id === "visit-errors" ? (
+                  <Button key={p.id} size="small" variant="outlined" component={Link} to={page || "#"} disabled={!page}>
+                    {p.label} →
                   </Button>
                 ) : (
-                  <Button key={it.label} size="small" variant="outlined" onClick={() => show(it.id!)}>
-                    {it.label}
+                  <Button key={p.id} size="small" variant="outlined" onClick={() => show(p.id)} disabled={!p.render && !page}>
+                    {p.label}
                   </Button>
-                )
-              )}
+                );
+              })}
             </Box>
-            {g.note && (
+            {g === "Share" && (
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-                {g.note}
+                On the share options, “Copy link” shows the “Link copied” message.
               </Typography>
+            )}
+            {g === "Book a Visit" && (
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mt: 1.25 }}>
+                <Button
+                  size="small"
+                  color="error"
+                  variant="outlined"
+                  onClick={() => {
+                    const n = clearBookingDrafts();
+                    setCleared(`Cleared${n ? ` (${n} in this tab)` : ""}: the form starts empty again, in every tab.`);
+                  }}
+                >
+                  Clear my Book a Visit form
+                </Button>
+                <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 220 }}>
+                  {cleared ||
+                    "Forgets what you typed in the form while testing. Only this browser: visitors keep theirs."}
+                </Typography>
+              </Box>
             )}
           </Box>
         ))}
-        <Box sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
-          <Typography fontWeight={700}>“No units available” card</Typography>
-          <Typography variant="body2" color="text.secondary">
-            Pick “No units available” in section 1, then Open.
-          </Typography>
-        </Box>
-        {popup && notifyPreviews[popup.id] && (
-          <GetNotifiedButton key={popup.n} source="test-page" hideButton preview={notifyPreviews[popup.id]} />
-        )}
-        {popup && sharePreviews[popup.id] && (
-          <ShareButton
-            key={popup.n}
-            hideButton
-            preview={sharePreviews[popup.id]}
-            url={`https://stabl3.ca/listings/${anyUnit?.sys.id ?? ""}`}
-            title={anyUnit?.title ?? "Sample unit"}
-            listingId={anyUnit?.sys.id}
-          />
+
+        {/* The one picked above, drawn here */}
+        {shown?.render && <Box key={popup!.n}>{shown.render(() => setPopup(null), anyUnit)}</Box>}
+        {shown && !shown.render && shown.page && (
+          <Dialog open onClose={() => setPopup(null)} fullWidth maxWidth="lg" PaperProps={{ sx: { height: "85vh" } }}>
+            <iframe
+              key={popup!.n}
+              title={shown.label}
+              src={shown.page(anyUnit)}
+              style={{ width: "100%", height: "100%", border: 0 }}
+            />
+          </Dialog>
         )}
       </Section>
 
