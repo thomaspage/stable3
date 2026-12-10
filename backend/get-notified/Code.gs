@@ -468,33 +468,28 @@ function visitDetailsText_(fields) {
 }
 
 /**
- * The answers as a two-column table (label | answer), the same in both visit emails.
- * skip: labels left out (the confirmation drops the unit's details and repeated info).
+ * The answers as a two-column table (bold label | answer), the same in both visit emails.
+ * Every other row is lightly shaded and the whole table sits in a thin rounded frame, so
+ * each label stays lined up with its answer. skip: labels left out (the confirmation drops
+ * the unit's details and repeated info).
  */
 function visitTable_(fields, skip) {
   skip = skip || [];
-  var rows = Object.keys(fields).filter(function (k) { return skip.indexOf(k) < 0; }).map(function (k) {
+  var rows = Object.keys(fields).filter(function (k) { return skip.indexOf(k) < 0; }).map(function (k, i) {
     // Multi-line answers (occupants, lease holders) start on their own line on the website.
     var v = String(fields[k]).replace(/^\n/, '').replace(/^ {2}/gm, '');
     var cell = /^https?:\/\/\S+$/.test(v)
       ? '<a href="' + esc_(v) + '" style="color:' + BRAND_COLOR_ + '">Open the map</a>'
       : esc_(v);
-    return '<tr><td style="padding:9px 10px;border-bottom:1px solid #eeeeee;color:#777;font-size:13px;line-height:1.45;' +
-      'vertical-align:top;width:38%">' + esc_(k) + '</td>' +
-      '<td style="padding:9px 10px;border-bottom:1px solid #eeeeee;color:#222;font-size:14px;line-height:1.45;' +
+    var shade = i % 2 ? 'background:#f6f6f6;' : '';
+    return '<tr><td style="' + shade + 'padding:12px 14px;color:#333;font-size:14px;font-weight:bold;line-height:1.5;' +
+      'vertical-align:top;width:40%">' + esc_(k) + '</td>' +
+      '<td style="' + shade + 'padding:12px 14px;color:#222;font-size:14px;line-height:1.5;' +
       'vertical-align:top;white-space:pre-wrap">' + cell + '</td></tr>';
   }).join('');
-  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="text-align:left">' +
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" ' +
+    'style="text-align:left;border:1px solid #eeeeee;border-radius:10px;border-collapse:separate;overflow:hidden">' +
     rows + '</table>';
-}
-
-/** Link to the Visit Requests tab (blank where the sheet isn't reachable, e.g. email previews). */
-function visitsSheetUrl_() {
-  try {
-    return spreadsheet_().getUrl().replace(/\/edit.*$/, '/edit') + '#gid=' + getSheet_(VISITS).getSheetId();
-  } catch (err) {
-    return '';
-  }
 }
 
 /** "2027-02-01" → "Feb 1, 2027" (short, for subjects); falls back to the website's text. */
@@ -513,7 +508,6 @@ function sendVisitOwnerEmail_(visit, opts) {
   var c = cfg_();
   var who = visit.name || visit.email;
   var url = c.siteUrl + '/listings/' + visit.listingId;
-  var sheetUrl = visitsSheetUrl_();
   var moveIn = shortMoveIn_(visit);
   var rows =
     headerRow_('New visit request', esc_(who) + (visit.name ? ' (' + esc_(visit.email) + ')' : '') +
@@ -521,20 +515,17 @@ function sendVisitOwnerEmail_(visit, opts) {
     '<tr><td style="padding:22px 20px 0;font-family:' + FONT_ + '">' + visitTable_(visit.fields) + '</td></tr>' +
     sectionRow_('Reply to set up the visit', 'Replying to this email writes straight to ' + who + '.',
       button_(url, 'View the unit', true));
-  var sheetLink = sheetUrl
-    ? '<a href="' + esc_(sheetUrl) + '" style="color:#777">Visit Requests</a>'
-    : 'Visit Requests';
+  // No link to the sheet: Gmail turns any Google Drive link into an attachment card.
   var footer = 'Sent by the Book a Visit form on ' +
     '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>. ' +
-    'Also saved in the ' + sheetLink + ' tab of your notification sheet.';
+    'Also saved in the Visit Requests tab of your notification sheet.';
   return sendMail_({
     to: c.visitsTo || reportTo_(),
     subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'Visit request from ' + who + ' · ' +
       visit.listingTitle + (moveIn ? ' · ' + moveIn : ''),
     htmlBody: layout_(rows, footer),
     body: 'New visit request from ' + who + (visit.name ? ' (' + visit.email + ')' : '') + ' for ' + visit.listingTitle +
-      '\n\n' + visitDetailsText_(visit.fields) + '\n\nReply to this email to answer ' + who + ' directly.\n' + url +
-      (sheetUrl ? '\nVisit Requests: ' + sheetUrl : ''),
+      '\n\n' + visitDetailsText_(visit.fields) + '\n\nReply to this email to answer ' + who + ' directly.\n' + url,
     name: (visit.name ? visit.name + ' via ' : '') + c.senderName,
     replyTo: visit.email,
   }, 'visit', opts);
@@ -550,12 +541,13 @@ function sendVisitConfirmation_(visit, opts) {
   var url = c.siteUrl + '/listings/' + visit.listingId;
   var intro = 'We will reply to your email as soon as possible to set up a time to visit ' + visit.listingTitle + '.';
   var question = 'Questions or forgot to add something?';
+  var summaryTitle = 'Here is what you sent to us';
   var rows =
     headerRow_('We received your visit request!', esc_(intro)) +
     '<tr><td align="center" style="padding:22px 24px 0;font-family:' + FONT_ + '">' +
     button_(url, 'View the unit') +
     '</td></tr>' +
-    sectionRow_('Your profile & request', 'Here is what you sent us.') +
+    sectionRow_(summaryTitle) +
     '<tr><td style="padding:0 20px;font-family:' + FONT_ + '">' +
     visitTable_(visit.fields, VISIT_CONFIRMATION_SKIP_) + '</td></tr>' +
     '<tr><td align="center" style="padding:24px 24px 30px;font-family:' + FONT_ + '">' +
@@ -571,7 +563,7 @@ function sendVisitConfirmation_(visit, opts) {
     subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'We received your visit request: ' + visit.listingTitle,
     htmlBody: layout_(rows, footer),
     body: 'We received your visit request!\n\n' + intro + '\n\nView the unit: ' + url +
-      '\n\nYour profile & request:\n' + summaryText + '\n\nThank you!' +
+      '\n\n' + summaryTitle + ':\n' + summaryText + '\n\nThank you!' +
       '\n\n--\nYou received this email because you requested a visit on ' + c.siteUrl + '.\n\n' + senderText_(question),
     name: c.senderName,
     replyTo: c.replyTo,
@@ -1042,15 +1034,16 @@ function sendWelcomeEmail_(sub, opts) {
 
 /**
  * A section under a thin separator line: bold title + one grey line (+ optional HTML below,
- * e.g. buttons). Same look as "Know someone looking for a place?".
+ * e.g. buttons). Same look as "Know someone looking for a place?". Without text, just the title.
  */
 function sectionRow_(title, text, extraHtml) {
   return (
-    '<tr><td align="center" style="padding:28px 24px 26px;font-family:' + FONT_ + '">' +
+    '<tr><td align="center" style="padding:28px 24px ' + (text ? '26px' : '18px') + ';font-family:' + FONT_ + '">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
     '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
-    '<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#222">' + esc_(title) + '</p>' +
-    '<p style="margin:0' + (extraHtml ? ' 0 14px' : '') + ';font-size:14px;line-height:1.5;color:#555">' + esc_(text) + '</p>' +
+    '<p style="margin:0' + (text ? ' 0 4px' : (extraHtml ? ' 0 14px' : '')) + ';font-size:16px;font-weight:bold;color:#222">' +
+    esc_(title) + '</p>' +
+    (text ? '<p style="margin:0' + (extraHtml ? ' 0 14px' : '') + ';font-size:14px;line-height:1.5;color:#555">' + esc_(text) + '</p>' : '') +
     (extraHtml || '') +
     '</td></tr></table>' +
     '</td></tr>'
