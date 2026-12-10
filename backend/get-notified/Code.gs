@@ -1012,8 +1012,9 @@ function sendWelcomeEmail_(sub, opts) {
   var c = cfg_();
   // One short tip, for any email service: contacts are what keeps alerts in the main inbox.
   // Same look as the "Know someone looking for a place?" section of the alerts.
-  var tipTitle = '🔔 Don\'t miss an alert';
-  var tip = 'Add ' + fromAddress_() + ' to your contacts so our alerts land in your main inbox.';
+  var tipTitle = '🔔 Don\'t miss an alert 🔔';
+  // Two short lines instead of one long one (phones wrap it anyway).
+  var tip = 'Add ' + fromAddress_() + ' to your contacts\nso our alerts land in your main inbox.';
   var rows =
     headerRow_("You're on the list!", 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes ' +
       'available, so you can be among the first to book a visit.') +
@@ -1036,15 +1037,17 @@ function sendWelcomeEmail_(sub, opts) {
 /**
  * A section under a thin separator line: bold title + one grey line (+ optional HTML below,
  * e.g. buttons). Same look as "Know someone looking for a place?". Without text, just the title.
+ * A line break (\n) in text starts a new line.
  */
 function sectionRow_(title, text, extraHtml) {
   return (
     '<tr><td align="center" style="padding:28px 24px ' + (text ? '26px' : '18px') + ';font-family:' + FONT_ + '">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
     '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
-    '<p style="margin:0' + (text ? ' 0 4px' : (extraHtml ? ' 0 14px' : '')) + ';font-size:16px;font-weight:bold;color:#222">' +
+    '<p style="margin:0' + (text ? ' 0 10px' : (extraHtml ? ' 0 14px' : '')) + ';font-size:16px;font-weight:bold;color:#222">' +
     esc_(title) + '</p>' +
-    (text ? '<p style="margin:0' + (extraHtml ? ' 0 14px' : '') + ';font-size:14px;line-height:1.5;color:#555">' + esc_(text) + '</p>' : '') +
+    (text ? '<p style="margin:0' + (extraHtml ? ' 0 14px' : '') + ';font-size:14px;line-height:1.6;color:#555">' +
+      esc_(text).replace(/\n/g, '<br>') + '</p>' : '') +
     (extraHtml || '') +
     '</td></tr></table>' +
     '</td></tr>'
