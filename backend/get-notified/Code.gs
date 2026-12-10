@@ -149,9 +149,11 @@ function handleSubscribe_(body) {
   var source = String(body.source || 'website').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'website';
   var language = body.language === 'fr' ? 'fr' : 'en';
 
-  // Ignore rapid repeat submissions of the same address.
+  // A sign-up is always saved. The guard only stops a second welcome email to the same
+  // address within a minute (double click); it never drops the sign-up itself, so someone
+  // removed from the sheet can sign up again right away.
   var cache = CacheService.getScriptCache();
-  if (cache.get('sub:' + email)) return { ok: true };
+  var welcomedRecently = !!cache.get('sub:' + email);
 
   var welcome = null;
   var lock = LockService.getScriptLock();
@@ -195,9 +197,8 @@ function handleSubscribe_(body) {
     lock.releaseLock();
   }
 
-  cache.put('sub:' + email, '1', 600);
-
-  if (welcome && cfg_().sendWelcome) {
+  if (welcome && cfg_().sendWelcome && !welcomedRecently) {
+    cache.put('sub:' + email, '1', 60);
     try {
       if (canSend_('welcome')) sendWelcomeEmail_(welcome);
       else logEmail_('welcome', { to: email, subject: 'Welcome email' }, '', 'not sent: no email allowance left today', '', '');
