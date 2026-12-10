@@ -105,7 +105,7 @@ set, the Get Notified form opens a pre-filled email to STABL3 instead.
 - **Full flow:** in Contentful, publish a unit as *rented*, then untick *rented*
   and publish again. A row for each subscriber appears in **Outbox**, and the
   email goes out within 10 minutes.
-- **Email system tests:** http://localhost:3000/test → **4. Email system tests**.
+- **Email system tests:** http://localhost:3000/test → **5. Email system tests**.
   One button per situation (normal, Resend full, Gmail full, both full, Resend
   refusing, welcome, share, full delivery check, health report). Test emails
   only go to you, with the situation in the subject. The dev server adds the

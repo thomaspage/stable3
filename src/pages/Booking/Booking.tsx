@@ -401,7 +401,12 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     setSnack({ open: true, severity, message });
   const closeSnack = () => setSnack(s => ({ ...s, open: false }));
 
-  const [submitted, setSubmitted] = useState(false);
+  // Test page only (npm start): ?preview=sent opens the "Thank you!" window, ?preview=errors
+  // marks every missed section in red, without sending anything.
+  const previewMode = process.env.NODE_ENV === "development"
+    ? new URLSearchParams(window.location.search).get("preview")
+    : null;
+  const [submitted, setSubmitted] = useState(previewMode === "sent");
   const [sending, setSending] = useState(false);
   const [website, setWebsite] = useState(""); // honeypot: real visitors never fill this
 
@@ -461,7 +466,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   };
 
   // Shown once the applicant has tried to send; each section clears as soon as it's fixed.
-  const [showErrors, setShowErrors] = useState(false);
+  const [showErrors, setShowErrors] = useState(previewMode === "errors");
   const errors: SectionErrors = showErrors ? validate() : {};
   // A section with a problem: its question turns red and the problem is written under it.
   const questionStyle = (k: SectionKey) => ({
@@ -1191,7 +1196,8 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             Your visit request was sent. We'll reply to your email as soon as possible to schedule your visit.
           </Typography>
           <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
-            Please keep an eye on your inbox (and spam folder, just in case).
+            Please keep an eye on your inbox, and your{" "}
+            <Box component="strong" sx={{ color: "text.primary" }}>spam</Box> folder just in case.
           </Typography>
 
           <Box sx={{ mt: 3, pt: 3, borderTop: 1, borderColor: "divider" }}>

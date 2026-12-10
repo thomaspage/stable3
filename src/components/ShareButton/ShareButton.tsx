@@ -36,6 +36,10 @@ type ShareButtonProps = Omit<ButtonProps, "onClick" | "href"> & {
   iconOnly?: boolean;
   /** Open the share window right away, on this option. */
   openOnLoad?: ShareIntent | null;
+  /** Test page only: open already showing a screen (e.g. "Sent!") without sending anything. */
+  preview?: { view: "targets" | "email" | "sent" | "qr"; toEmail?: string; error?: string };
+  /** Test page only: hide the button (the window is shown on its own). */
+  hideButton?: boolean;
 };
 
 type TargetId = "copy" | "facebook" | "messenger" | "sms" | "email" | "others" | "whatsapp" | "x" | "qr";
@@ -117,21 +121,23 @@ const ShareButton = ({
   label = "Share",
   iconOnly,
   openOnLoad,
+  preview,
+  hideButton,
   ...buttonProps
 }: ShareButtonProps) => {
-  const [open, setOpen] = useState(false);
-  const [view, setView] = useState<"targets" | "email" | "sent" | "qr">("targets");
+  const [open, setOpen] = useState(!!preview);
+  const [view, setView] = useState<"targets" | "email" | "sent" | "qr">(preview?.view ?? "targets");
   const [highlight, setHighlight] = useState<TargetId | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Share-by-email form
-  const [fromName, setFromName] = useState(() => localStorage.getItem(NAME_KEY) || "");
-  const [toEmail, setToEmail] = useState("");
+  const [fromName, setFromName] = useState(() => (preview ? "Marie Tremblay" : localStorage.getItem(NAME_KEY) || ""));
+  const [toEmail, setToEmail] = useState(preview?.toEmail ?? "");
   const [note, setNote] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(preview?.error ?? null);
 
   const message = text || `Check out this unit for rent: ${title}`;
   const enc = encodeURIComponent;
@@ -270,7 +276,7 @@ const ShareButton = ({
 
   return (
     <>
-      {iconOnly ? (
+      {hideButton ? null : iconOnly ? (
         <Tooltip title="Share this listing">
           <IconButton aria-label="Share this listing" onClick={openWindow} color="primary" {...(buttonProps as any)}>
             <Share />

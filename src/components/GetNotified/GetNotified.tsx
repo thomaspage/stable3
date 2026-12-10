@@ -37,6 +37,8 @@ type GetNotifiedButtonProps = Omit<ButtonProps, "onClick" | "href"> & {
   hideButton?: boolean;
   /** Custom trigger in place of the default button (e.g. the header's bell icon). */
   renderButton?: (open: () => void) => ReactNode;
+  /** Test page only: open already showing a state (e.g. success) without signing anyone up. */
+  preview?: { status: "idle" | "success" | "error"; email?: string };
 };
 
 /**
@@ -50,16 +52,17 @@ const GetNotifiedButton = ({
   openOnLoad = false,
   hideButton = false,
   renderButton,
+  preview,
   ...buttonProps
 }: GetNotifiedButtonProps) => {
   const { i18n } = useTranslation();
-  const [open, setOpen] = useState(openOnLoad);
-  const [email, setEmail] = useState("");
+  const [open, setOpen] = useState(openOnLoad || !!preview);
+  const [email, setEmail] = useState(preview?.email ?? "");
   const [emailTouched, setEmailTouched] = useState(false);
-  const [consent, setConsent] = useState(false);
+  const [consent, setConsent] = useState(!!preview && preview.status !== "idle");
   const [consentTouched, setConsentTouched] = useState(false);
   const [website, setWebsite] = useState(""); // honeypot: real visitors never fill this
-  const [status, setStatus] = useState<Status>("idle");
+  const [status, setStatus] = useState<Status>(preview?.status ?? "idle");
 
   const emailInvalid = emailTouched && !isValidEmail(email);
   const consentMissing = consentTouched && !consent;
