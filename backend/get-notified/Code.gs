@@ -7,11 +7,20 @@
  *      When a listing is published as NOT rented, and it is new or was rented
  *      before, every active subscriber is queued in the "Outbox" tab.
  *   3. processOutbox() runs every 10 minutes (time trigger), sends the queued
- *      emails through the owner's Gmail, within the daily sending quota.
- *      Anything over quota is simply sent on a later run.
+ *      emails within the day's sending allowance. Anything over it is simply
+ *      sent on a later run.
  *   4. Every email has an unsubscribe link → GET ?action=unsubscribe&token=…
  *   5. Share by email (website Share → Email) → POST {action:"share", ...} → "Shares" tab
  *      Sends the friend a one-time "<name> shared a unit with you" email.
+ *   6. Sending (sendMail_): through Resend first (from your @stabl3.ca address, 100 a day /
+ *      3,000 a month free) and through this Gmail account when Resend is full or refuses
+ *      (100 a day). Every email is written to the "Email Log" tab.
+ *   7. emailHealthCheck() runs every hour: delivery results from Resend, Gmail's "could not
+ *      deliver" replies, alerts waiting too long, a daily delivery check through the whole
+ *      path (Resend → stabl3.ca → ImprovMX → Gmail, and not in Spam). Emails you when it finds
+ *      a problem, plus a report every Monday.
+ *   8. Self-tests from the website's /test page on your computer: POST {action:"selftest"}
+ *      with the key from .env.local (only its fingerprint is in this file).
  *
  * Setup: see README.md next to this file.
  *
@@ -29,6 +38,12 @@
  *   CONTENTFUL_CONTENT_TYPE optional default listing
  *   SEND_WELCOME_EMAIL    optional  "false" to skip the "you're on the list" email
  *   MAPBOX_TOKEN          optional  same value as REACT_APP_MAPBOX_TOKEN; adds a small map of the unit
+ *   RESEND_API_KEY        optional  Resend → API Keys (sending access). Without it, Gmail only.
+ *   RESEND_FROM           optional  the address emails come from through Resend, e.g. rentals@stabl3.ca
+ *   CANARY_TO             optional  address on your domain that forwards to this Gmail, for the
+ *                                   daily delivery check, e.g. canary@stabl3.ca
+ *   REPORT_TO             optional  where health alerts and the Monday report go; default: this
+ *                                   script owner's Gmail
  */
 
 // Keep in sync with CONSENT_TEXT in src/components/GetNotified/GetNotified.tsx
@@ -51,9 +66,26 @@ var SHARES = {
   name: 'Shares',
   headers: ['Sent At', 'From Name', 'To Email', 'Listing ID', 'Listing Title', 'Message', 'Result', 'Token'],
 };
-// Share-by-email limits (it sends from your Gmail, ~100 emails/day in total).
-var SHARE_MAX_PER_HOUR_ = 20;   // all visitors together
-var SHARE_KEEP_FOR_ALERTS_ = 10; // never use the last 10 emails of the day: those are for alerts
+var EMAIL_LOG = {
+  name: 'Email Log',
+  headers: ['Time', 'Kind', 'To', 'Subject', 'Channel', 'Result', 'Resend ID', 'Delivery', 'Note'],
+};
+// Share-by-email limit (all visitors together).
+var SHARE_MAX_PER_HOUR_ = 20;
+
+// Daily allowances: Resend's free plan (100 a day, 3,000 a month) and Gmail's (100 a day,
+// read live from Google). A little under Resend's real limits, to stay clear of them.
+var RESEND_DAILY_LIMIT_ = 95;
+var RESEND_MONTHLY_LIMIT_ = 2950;
+// How many emails each kind must leave unused on each channel, so the more important ones
+// still go out on a busy day: your health alerts first, then welcome emails, then unit
+// alerts, then shares.
+var KEEP_ = { health: 0, test: 0, welcome: 2, alert: 5, share: 15 };
+
+// Self-tests (website /test page, on your computer only): SHA-256 fingerprint of the key in
+// .env.local (NOTIFY_SELFTEST_KEY). The key itself is never in this file.
+var SELFTEST_KEY_SHA256_ = '347bcb8776257255bd7bfb989abc388143617a82fce8b9ebacc8497dee734034';
+var SELFTEST_MAX_PER_DAY_ = 40;
 
 var EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
 var TOKEN_RE = /^[0-9a-f-]{36}$/i;
@@ -69,6 +101,7 @@ function doPost(e) {
     var body = parseBody_(e);
     if (body && body.action === 'subscribe') return json_(handleSubscribe_(body));
     if (body && body.action === 'share') return json_(handleShare_(body));
+    if (body && body.action === 'selftest') return json_(handleSelfTest_(body));
     return json_({ ok: false, error: 'unknown_action' });
   } catch (err) {
     console.error((err && err.stack) || err);
@@ -146,9 +179,10 @@ function handleSubscribe_(body) {
 
   if (welcome && cfg_().sendWelcome) {
     try {
-      if (MailApp.getRemainingDailyQuota() > 1) sendWelcomeEmail_(welcome);
+      if (canSend_('welcome')) sendWelcomeEmail_(welcome);
+      else logEmail_('welcome', { to: email, subject: 'Welcome email' }, '', 'not sent: no email allowance left today', '', '');
     } catch (err) {
-      console.error('Welcome email failed for ' + email + ': ' + err);
+      console.error('Welcome email failed for ' + email + ': ' + err); // also in the Email Log
     }
   }
   return { ok: true };
@@ -232,7 +266,7 @@ function handleShare_(body) {
   if (cache.get(repeatKey)) return { ok: true }; // this unit was just sent to this person
   var sentThisHour = Number(cache.get(hourKey) || 0);
   if (sentThisHour >= SHARE_MAX_PER_HOUR_) return { ok: false, error: 'rate_limited' };
-  if (MailApp.getRemainingDailyQuota() <= SHARE_KEEP_FOR_ALERTS_) return { ok: false, error: 'rate_limited' };
+  if (!canSend_('share')) return { ok: false, error: 'rate_limited' }; // keeps the rest for alerts
 
   var listing = fetchListing_(listingId);
   if (!listing) return { ok: false, error: 'invalid_listing' };
@@ -245,10 +279,10 @@ function handleShare_(body) {
   var result = 'skipped: unsubscribed';
   if (!blocked) {
     try {
-      sendShareEmail_(to, token, listing, fromName, note);
-      result = 'sent';
+      result = 'sent via ' + sendShareEmail_(to, token, listing, fromName, note).channel;
     } catch (err) {
-      result = 'error: ' + String((err && err.message) || err).slice(0, 200);
+      result = (err && err.noCapacity ? 'not sent: no email allowance left' : 'error: ' +
+        String((err && err.message) || err).slice(0, 200));
     }
   }
 
@@ -270,6 +304,7 @@ function handleShare_(body) {
   }
   cache.put(repeatKey, '1', 21600); // 6 h
   cache.put(hourKey, String(sentThisHour + 1), 3600);
+  if (result.indexOf('not sent') === 0) return { ok: false, error: 'rate_limited' };
   if (result.indexOf('error') === 0) return { ok: false, error: 'server_error' };
   return { ok: true }; // also when blocked: never reveal who opted out
 }
@@ -355,10 +390,10 @@ function processOutbox() {
     readTable_(SUBSCRIBERS).rows.forEach(function (r) { subsByEmail[String(r['Email']).toLowerCase()] = r; });
 
     var listings = {}; // listing id → data from Contentful (null if not found)
-    var quota = MailApp.getRemainingDailyQuota();
 
     for (var i = 0; i < pending.length; i++) {
-      if (quota < 1) break; // over today's Gmail quota: the rest go out on a later run
+      // Today's allowance (Resend + Gmail) used up: the rest go out on a later run.
+      if (!canSend_('alert')) break;
       var item = pending[i];
       var sub = subsByEmail[String(item['Email']).toLowerCase()];
       var id = String(item['Listing ID']);
@@ -377,10 +412,9 @@ function processOutbox() {
           result = 'skipped: rented again before sending';
         } else {
           try {
-            sendListingEmail_(sub, listing);
-            quota--;
-            result = 'sent';
+            result = 'sent via ' + sendListingEmail_(sub, listing).channel;
           } catch (err) {
+            if (err && err.noCapacity) break; // nothing left today: this row waits for a later run
             result = 'error: ' + String((err && err.message) || err).slice(0, 200);
           }
         }
@@ -457,6 +491,8 @@ function asset_(name) {
  *   "🏠 2 bed · $1,525 · Buckingham · Move-in Ready"   or   "… · For March 1st"
  * The full address goes in the preview line (the grey text shown next to the subject).
  * opts.dark: test only, sends a "what it looks like in dark mode" preview (see darkPreview_).
+ * opts.kind / opts.simulate / opts.subjectPrefix: self-tests (see sendMail_). Returns which
+ * channel sent it.
  */
 function sendListingEmail_(sub, listing, opts) {
   var c = cfg_();
@@ -475,15 +511,16 @@ function sendListingEmail_(sub, listing, opts) {
   var introHtml = esc_(intro);
 
   var html = layout_(headerRow_(heading, introHtml) + u.rows, subscriberFooter_(sub), preview);
-  var dark = opts && opts.dark;
-  MailApp.sendEmail({
+  opts = opts || {};
+  var dark = opts.dark;
+  return sendMail_({
     to: sub['Email'],
-    subject: (dark ? '[Dark mode preview] ' : '') + subject,
+    subject: (opts.subjectPrefix || '') + (dark ? '[Dark mode preview] ' : '') + subject,
     htmlBody: dark ? darkPreview_(html) : html,
     body: heading + '\n' + intro + '\n\n' + u.text + footerText_(sub),
     name: c.senderName,
     replyTo: c.replyTo,
-  });
+  }, opts.kind || 'alert', opts);
 }
 
 /**
@@ -492,7 +529,8 @@ function sendListingEmail_(sub, listing, opts) {
  * (their note, if any, right under). One-time: the recipient is not subscribed to anything
  * (people who unsubscribed from alerts never get these).
  */
-function sendShareEmail_(to, token, listing, fromName, note) {
+function sendShareEmail_(to, token, listing, fromName, note, opts) {
+  opts = opts || {};
   var c = cfg_();
   var u = unitParts_(listing);
   var subject = fromName + ' shared a unit with you: ' + u.title;
@@ -539,14 +577,14 @@ function sendShareEmail_(to, token, listing, fromName, note) {
       '', senderText_()])
     .join('\n');
 
-  MailApp.sendEmail({
+  return sendMail_({
     to: to,
-    subject: subject,
+    subject: (opts.subjectPrefix || '') + subject,
     htmlBody: layout_(headerRow_(heading, '') + noteRow + u.rows + notifyRow, footer),
     body: text,
     name: fromName + ' via ' + c.senderName,
     replyTo: c.replyTo,
-  });
+  }, opts.kind || 'share', opts);
 }
 
 /**
@@ -703,7 +741,8 @@ function senderText_() {
   return 'Questions? Just reply to this email.\n' + c.senderName + (c.mailingAddress ? ' · ' + c.mailingAddress : '');
 }
 
-function sendWelcomeEmail_(sub) {
+function sendWelcomeEmail_(sub, opts) {
+  opts = opts || {};
   var c = cfg_();
   var rows =
     headerRow_("You're on the list!", 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes ' +
@@ -711,15 +750,15 @@ function sendWelcomeEmail_(sub) {
     '<tr><td align="center" style="padding:22px 24px 32px;font-family:' + FONT_ + '">' +
     button_(c.siteUrl + '/listings', 'Browse our listings') +
     '</td></tr>';
-  MailApp.sendEmail({
+  return sendMail_({
     to: sub['Email'],
-    subject: "You're on the STABL3 availability list",
+    subject: (opts.subjectPrefix || '') + "You're on the STABL3 availability list",
     htmlBody: layout_(rows, subscriberFooter_(sub)),
     body: "You're on the list!\n\nThanks for signing up. We'll email you as soon as a STABL3 unit becomes " +
       'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings' + footerText_(sub),
     name: c.senderName,
     replyTo: c.replyTo,
-  });
+  }, opts.kind || 'welcome', opts);
 }
 
 /**
@@ -802,12 +841,580 @@ function unsubscribeUrl_(token) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Sending: Resend first (from your @stabl3.ca address), this Gmail second
+// ─────────────────────────────────────────────────────────────────────────────
+
+var RESEND_LAST_CALL_ = 0; // Resend accepts about 2 requests a second
+
+/**
+ * Sends one email ({ to, subject, htmlBody, body, name, replyTo }, same as MailApp).
+ * kind: 'alert' | 'welcome' | 'share' | 'health' | 'test' — how much of each channel's daily
+ * allowance it may use (KEEP_). Returns { channel: 'resend' | 'gmail', id, notes }.
+ * Throws an Error with .noCapacity when neither channel can send right now (the caller
+ * decides: alerts wait in the Outbox, a share is refused).
+ * opts.prefer = 'gmail': Gmail first (your own health alerts, so they arrive even if your
+ * domain's email is the thing that's broken).
+ * opts.simulate (self-tests only): { resendFull, gmailFull, resendError }.
+ */
+function sendMail_(msg, kind, opts) {
+  opts = opts || {};
+  var sim = opts.simulate || {};
+  var c = cfg_();
+  var keep = KEEP_[kind] || 0;
+  var notes = [];
+  var order = opts.prefer === 'gmail' ? ['gmail', 'resend'] : ['resend', 'gmail'];
+
+  for (var i = 0; i < order.length; i++) {
+    if (order[i] === 'resend') {
+      if (!c.resendKey || !c.resendFrom) continue; // not set up: Gmail only
+      if (sim.resendFull) { notes.push('Resend full (test)'); continue; }
+      if (resendLeft_() <= keep) { notes.push('Resend: today\'s allowance used'); continue; }
+      var r = sendViaResend_(msg, sim.resendError);
+      if (r.ok) {
+        logEmail_(kind, msg, 'resend', 'sent', r.id, notes.join('; '));
+        return { channel: 'resend', id: r.id, notes: notes };
+      }
+      notes.push('Resend refused: ' + r.error);
+      if (r.full) markResendFull_();
+    } else {
+      var left = sim.gmailFull ? 0 : MailApp.getRemainingDailyQuota();
+      if (left <= keep) { notes.push(sim.gmailFull ? 'Gmail full (test)' : 'Gmail: today\'s allowance used'); continue; }
+      try {
+        MailApp.sendEmail(msg);
+      } catch (err) {
+        logEmail_(kind, msg, 'gmail', 'error', '', notes.concat([String((err && err.message) || err)]).join('; '));
+        throw err;
+      }
+      logEmail_(kind, msg, 'gmail', 'sent', '', notes.join('; '));
+      return { channel: 'gmail', id: '', notes: notes };
+    }
+  }
+  var e = new Error('no_capacity: ' + (notes.join('; ') || 'no channel'));
+  e.noCapacity = true;
+  e.notes = notes;
+  throw e;
+}
+
+/** True when at least one channel can still send this kind of email today. */
+function canSend_(kind) {
+  var c = cfg_();
+  var keep = KEEP_[kind] || 0;
+  if (c.resendKey && c.resendFrom && resendLeft_() > keep) return true;
+  return MailApp.getRemainingDailyQuota() > keep;
+}
+
+function sendViaResend_(msg, simulateError) {
+  var c = cfg_();
+  if (simulateError) return { ok: false, error: 'HTTP 401 (test: pretending the key was refused)' };
+  var payload = {
+    from: '"' + String(msg.name || c.senderName).replace(/["\\<>\r\n]/g, '') + '" <' + c.resendFrom + '>',
+    to: [msg.to],
+    subject: msg.subject,
+    html: msg.htmlBody,
+    text: msg.body,
+  };
+  if (msg.replyTo) payload.reply_to = msg.replyTo;
+  var res = resendApi_('post', '/emails', payload);
+  if (res.code === 429 && !/quota/i.test(res.body.name || '')) { // too fast: wait a second, try once more
+    Utilities.sleep(1100);
+    res = resendApi_('post', '/emails', payload);
+  }
+  if (res.ok && res.body.id) {
+    countResend_();
+    return { ok: true, id: res.body.id };
+  }
+  return {
+    ok: false,
+    full: res.code === 429,
+    error: 'HTTP ' + res.code + ' ' + [res.body.name, res.body.message].filter(Boolean).join(': ').slice(0, 160),
+  };
+}
+
+function resendApi_(method, path, payload) {
+  var wait = RESEND_LAST_CALL_ + 550 - Date.now();
+  if (wait > 0) Utilities.sleep(wait);
+  var options = {
+    method: method,
+    headers: { Authorization: 'Bearer ' + cfg_().resendKey },
+    muteHttpExceptions: true,
+  };
+  if (payload) {
+    options.contentType = 'application/json';
+    options.payload = JSON.stringify(payload);
+  }
+  var res = UrlFetchApp.fetch('https://api.resend.com' + path, options);
+  RESEND_LAST_CALL_ = Date.now();
+  var body = {};
+  try { body = JSON.parse(res.getContentText() || '{}'); } catch (err) {}
+  var code = res.getResponseCode();
+  return { ok: code >= 200 && code < 300, code: code, body: body || {} };
+}
+
+// Resend usage, counted here (UTC days, like Resend's limits).
+function resendUsage_() {
+  var p = PropertiesService.getScriptProperties();
+  var day = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
+  var month = day.slice(0, 7);
+  var d = String(p.getProperty('RESEND_COUNT_DAY') || '').split('|');
+  var m = String(p.getProperty('RESEND_COUNT_MONTH') || '').split('|');
+  return {
+    day: d[0] === day ? Number(d[1]) || 0 : 0,
+    month: m[0] === month ? Number(m[1]) || 0 : 0,
+    full: p.getProperty('RESEND_FULL_DAY') === day,
+    dayKey: day,
+    monthKey: month,
+  };
+}
+
+function resendLeft_() {
+  var u = resendUsage_();
+  if (u.full) return 0;
+  return Math.max(0, Math.min(RESEND_DAILY_LIMIT_ - u.day, RESEND_MONTHLY_LIMIT_ - u.month));
+}
+
+function countResend_() {
+  var u = resendUsage_();
+  var p = PropertiesService.getScriptProperties();
+  p.setProperty('RESEND_COUNT_DAY', u.dayKey + '|' + (u.day + 1));
+  p.setProperty('RESEND_COUNT_MONTH', u.monthKey + '|' + (u.month + 1));
+}
+
+/** Resend answered "over quota": stop trying it until tomorrow (UTC). */
+function markResendFull_() {
+  PropertiesService.getScriptProperties().setProperty('RESEND_FULL_DAY', resendUsage_().dayKey);
+}
+
+/** One row per email in the "Email Log" tab. Never stops an email from going out. */
+function logEmail_(kind, msg, channel, result, resendId, note) {
+  try {
+    appendRows_(readTable_(EMAIL_LOG), [{
+      'Time': new Date(),
+      'Kind': kind,
+      'To': msg.to,
+      'Subject': safeCell_(String(msg.subject || '').slice(0, 200)),
+      'Channel': channel,
+      'Result': result,
+      'Resend ID': resendId || '',
+      'Note': safeCell_(String(note || '').slice(0, 300)),
+    }]);
+  } catch (err) {
+    console.warn('Email Log not written: ' + err);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Email health check (every hour, set up by setup())
+// ─────────────────────────────────────────────────────────────────────────────
+
+var CHECK_LABEL_ = 'STABL3-checks'; // Gmail label for the delivery checks and handled bounces
+var CANARY_SUBJECT_ = 'STABL3 delivery check ';
+var CANARY_HOUR_ = 7;      // the daily delivery check goes out after 7 a.m.…
+var CANARY_WAIT_MIN_ = 45; // …and must reach this Gmail within 45 minutes
+var SUMMARY_DAY_ = 1;      // Monday report…
+var SUMMARY_HOUR_ = 8;     // …after 8 a.m.
+
+/** Hourly trigger. */
+function emailHealthCheck() {
+  runHealthCheck_(false);
+}
+
+/**
+ * Looks for anything stopping emails from arriving and emails you (REPORT_TO) when it finds
+ * a problem; each problem is reported once. Also sends the daily delivery check and the
+ * Monday report. forceReport (test page): email the report now, problems or not.
+ */
+function runHealthCheck_(forceReport) {
+  var props = PropertiesService.getScriptProperties();
+  var now = new Date();
+  var problems = [];
+  var canary = { status: 'not run' };
+  var steps = [
+    function () { problems = problems.concat(checkResendDeliveries_()); },
+    function () { canary = runCanary_(false); if (canary.problem) problems.push(canary.problem); },
+    function () { problems = problems.concat(checkGmailBounces_()); },
+    function () { problems = problems.concat(checkQueues_(props, now)); },
+  ];
+  steps.forEach(function (step) {
+    try { step(); } catch (err) { problems.push('Part of the check could not run: ' + ((err && err.message) || err)); }
+  });
+
+  var cap = capacity_();
+  if (cap.resend.configured && cap.resend.usedMonth >= RESEND_MONTHLY_LIMIT_ * 0.8 &&
+      props.getProperty('RESEND_80_WARNED') !== cap.resend.monthKey) {
+    props.setProperty('RESEND_80_WARNED', cap.resend.monthKey);
+    problems.push('Resend: ' + cap.resend.usedMonth + ' of its 3,000 free emails used this month. After that, ' +
+      'Gmail takes over (100 a day).');
+  }
+  props.setProperty('LAST_HEALTH_CHECK', now.toISOString());
+
+  var weekly = summaryDue_(props, now);
+  var sent = null;
+  if (problems.length || weekly || forceReport) sent = sendHealthReport_(problems, canary, cap, weekly, forceReport);
+  return { ok: true, problems: problems, canary: canary, capacity: cap, reportSent: !!sent, reportChannel: sent && sent.channel };
+}
+
+/** Emails sent through Resend: delivered, or bounced / marked as spam? */
+function checkResendDeliveries_() {
+  if (!cfg_().resendKey) return [];
+  var t = readTable_(EMAIL_LOG);
+  var problems = [];
+  var checked = 0;
+  var tooOld = Date.now() - 3 * 86400000;
+  var tooNew = Date.now() - 5 * 60000;
+  t.rows.forEach(function (r) {
+    if (checked >= 60 || !r['Resend ID']) return;
+    var was = String(r['Delivery'] || '');
+    if (was && !/^(sent|queued|scheduled|delivery_delayed)$/.test(was)) return; // already final
+    var time = new Date(r['Time']).getTime();
+    if (!(time > tooOld && time < tooNew)) return;
+    checked++;
+    var res = resendApi_('get', '/emails/' + encodeURIComponent(r['Resend ID']));
+    if (!res.ok) return;
+    var ev = String(res.body.last_event || '');
+    if (!ev || ev === was) return;
+    if (/bounced|complained|failed/.test(ev)) {
+      var removed = stopEmailing_(r['To'], ev, r['Kind']);
+      problems.push('The ' + r['Kind'] + ' email to ' + r['To'] + ' ("' + r['Subject'] + '") ' +
+        (ev === 'bounced' ? 'bounced: the address doesn\'t exist or refused it.'
+          : ev === 'complained' ? 'was marked as spam by the person.' : 'could not be delivered (' + ev + ').') +
+        (removed ? ' They were taken off the list.' : ''));
+      updateRow_(t, r, { 'Delivery': ev + ' (reported)' });
+    } else {
+      updateRow_(t, r, { 'Delivery': ev });
+    }
+  });
+  return problems;
+}
+
+/** A subscriber whose alert bounced or who marked it as spam is never emailed again. */
+function stopEmailing_(email, ev, kind) {
+  if (kind !== 'alert' && kind !== 'welcome') return false;
+  var t = readTable_(SUBSCRIBERS);
+  var row = t.rows.filter(function (r) {
+    return String(r['Email']).toLowerCase() === String(email).toLowerCase() && r['Status'] === 'subscribed';
+  })[0];
+  if (!row) return false;
+  updateRow_(t, row, { 'Status': ev === 'complained' ? 'unsubscribed' : 'bounced', 'Unsubscribed At': new Date() });
+  return true;
+}
+
+/**
+ * Daily delivery check: an email from RESEND_FROM (through Resend) to CANARY_TO, an address
+ * on your domain that ImprovMX forwards here. Then it's looked for in this Gmail, Spam
+ * included. Proves the whole path: Resend → stabl3.ca's settings → ImprovMX → Gmail.
+ * force: send a new one now (test page).
+ */
+function runCanary_(force) {
+  var c = cfg_();
+  if (!c.resendKey || !c.resendFrom || !c.canaryTo) {
+    return { status: 'not set up yet (needs RESEND_API_KEY, RESEND_FROM and CANARY_TO)' };
+  }
+  var props = PropertiesService.getScriptProperties();
+  var st = JSON.parse(props.getProperty('CANARY_STATE') || '{}');
+  var now = new Date();
+  var tz = Session.getScriptTimeZone();
+  var today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  var out = { status: st.result || 'none yet' };
+
+  if (st.result === 'pending') {
+    var minutes = Math.round((now - new Date(st.sentAt)) / 60000);
+    var found = findCanary_(st.id);
+    if (found) st.result = found.spam ? 'spam' : 'ok';
+    else if (minutes > CANARY_WAIT_MIN_) st.result = 'missing';
+    if (st.result !== 'pending') {
+      st.minutes = minutes;
+      var hist = JSON.parse(props.getProperty('CANARY_HISTORY') || '[]');
+      hist.push({ day: st.day, result: st.result });
+      props.setProperty('CANARY_HISTORY', JSON.stringify(hist.slice(-14)));
+    }
+    props.setProperty('CANARY_STATE', JSON.stringify(st));
+    out.status = st.result === 'pending' ? 'sent ' + minutes + ' min ago, not arrived yet' :
+      st.result === 'ok' ? 'arrived' + (found ? ' (within ' + minutes + ' min)' : '') : st.result;
+    if (st.result === 'missing') {
+      out.problem = 'The delivery check sent from ' + c.resendFrom + ' to ' + c.canaryTo + ' at ' +
+        Utilities.formatDate(new Date(st.sentAt), tz, 'MMM d, h:mm a') + ' never reached this Gmail. Something ' +
+        'between Resend, stabl3.ca\'s settings at GoDaddy, ImprovMX and Gmail is blocking email.';
+    } else if (st.result === 'spam') {
+      out.problem = 'The delivery check from ' + c.resendFrom + ' landed in Gmail\'s Spam folder. Emails from ' +
+        'your domain may be going to spam for others too.';
+    }
+  }
+
+  var hour = Number(Utilities.formatDate(now, tz, 'H'));
+  if (st.result !== 'pending' && (force || (st.day !== today && hour >= CANARY_HOUR_))) {
+    var id = Utilities.getUuid().slice(0, 8);
+    var r = sendViaResend_({
+      to: c.canaryTo,
+      subject: CANARY_SUBJECT_ + id,
+      body: 'Automatic delivery check from your website\'s email system. Nothing to do: it is filed away ' +
+        'automatically (label ' + CHECK_LABEL_ + ').',
+      htmlBody: '<p>Automatic delivery check from your website\'s email system. Nothing to do: it is filed ' +
+        'away automatically (label ' + CHECK_LABEL_ + ').</p>',
+      name: c.senderName + ' checks',
+    });
+    if (r.ok) {
+      st = { id: id, day: today, sentAt: now.toISOString(), result: 'pending' };
+      out.status = 'sent just now, checking for it in the next runs';
+      out.id = id;
+    } else {
+      st = { id: id, day: today, sentAt: now.toISOString(), result: 'not sent' };
+      out.status = 'not sent';
+      out.problem = 'Resend refused the delivery check: ' + r.error;
+    }
+    props.setProperty('CANARY_STATE', JSON.stringify(st));
+  }
+  return out;
+}
+
+function findCanary_(id) {
+  var threads = GmailApp.search('subject:"' + CANARY_SUBJECT_ + id + '" in:anywhere newer_than:2d', 0, 5);
+  if (!threads.length) return null;
+  var th = threads[0];
+  var spam = th.isInSpam();
+  th.addLabel(checkLabel_());
+  th.markRead();
+  if (!spam) th.moveToArchive();
+  return { spam: spam };
+}
+
+/** Gmail's "could not deliver" replies (bounces of emails sent through Gmail). Once each. */
+function checkGmailBounces_() {
+  var label = checkLabel_();
+  var threads = GmailApp.search('from:(mailer-daemon OR postmaster) newer_than:2d -label:' + CHECK_LABEL_, 0, 20);
+  return threads.map(function (th) {
+    th.addLabel(label);
+    return 'Gmail could not deliver an email ("' + th.getFirstMessageSubject() + '", ' +
+      Utilities.formatDate(th.getLastMessageDate(), Session.getScriptTimeZone(), 'MMM d, h:mm a') +
+      '). Details in the stabl3.rental inbox, label ' + CHECK_LABEL_ + '.';
+  });
+}
+
+function checkLabel_() {
+  return GmailApp.getUserLabelByName(CHECK_LABEL_) || GmailApp.createLabel(CHECK_LABEL_);
+}
+
+/** Alerts waiting too long, and sending errors since the last check. */
+function checkQueues_(props, now) {
+  var problems = [];
+  var since = new Date(props.getProperty('LAST_HEALTH_CHECK') || 0);
+  var tz = Session.getScriptTimeZone();
+
+  var outbox = readTable_(OUTBOX).rows;
+  var waiting = outbox.filter(function (r) { return !r['Result']; });
+  if (waiting.length) {
+    var oldest = new Date(Math.min.apply(null, waiting.map(function (r) { return new Date(r['Queued At']).getTime(); })));
+    var lastWarn = new Date(props.getProperty('STUCK_WARNED_AT') || 0);
+    if (now - oldest > 3 * 3600000 && now - lastWarn > 12 * 3600000) {
+      props.setProperty('STUCK_WARNED_AT', now.toISOString());
+      problems.push(waiting.length + ' alert email(s) have been waiting since ' +
+        Utilities.formatDate(oldest, tz, 'MMM d, h:mm a') + '. Usually the day\'s email allowance is used up; ' +
+        'they go out by themselves when it refreshes.');
+    }
+  }
+  var errs = outbox.filter(function (r) {
+    return /^error/.test(String(r['Result'])) && new Date(r['Processed At']) > since;
+  });
+  if (errs.length) {
+    problems.push(errs.length + ' alert email(s) failed since the last check, e.g. to ' + errs[0]['Email'] + ': ' +
+      errs[0]['Result']);
+  }
+  var shareErrs = readTable_(SHARES).rows.filter(function (r) {
+    return /^error/.test(String(r['Result'])) && new Date(r['Sent At']) > since;
+  });
+  if (shareErrs.length) problems.push(shareErrs.length + ' shared-unit email(s) failed: ' + shareErrs[0]['Result']);
+  var logErrs = readTable_(EMAIL_LOG).rows.filter(function (r) {
+    return r['Result'] === 'error' && new Date(r['Time']) > since;
+  });
+  if (logErrs.length) {
+    problems.push(logErrs.length + ' email(s) refused by Gmail since the last check, e.g. "' + logErrs[0]['Subject'] +
+      '": ' + logErrs[0]['Note']);
+  }
+  return problems;
+}
+
+function summaryDue_(props, now) {
+  var tz = Session.getScriptTimeZone();
+  if (Number(Utilities.formatDate(now, tz, 'u')) !== SUMMARY_DAY_) return false;
+  if (Number(Utilities.formatDate(now, tz, 'H')) < SUMMARY_HOUR_) return false;
+  var week = Utilities.formatDate(now, tz, "YYYY-'W'ww");
+  if (props.getProperty('SUMMARY_WEEK') === week) return false;
+  props.setProperty('SUMMARY_WEEK', week);
+  return true;
+}
+
+function capacity_() {
+  var c = cfg_();
+  var u = resendUsage_();
+  return {
+    resend: {
+      configured: !!(c.resendKey && c.resendFrom),
+      from: c.resendFrom,
+      usedToday: u.day,
+      usedMonth: u.month,
+      leftToday: c.resendKey && c.resendFrom ? resendLeft_() : 0,
+      fullToday: u.full,
+      monthKey: u.monthKey,
+    },
+    gmail: { left: MailApp.getRemainingDailyQuota() },
+  };
+}
+
+function reportTo_() {
+  return cfg_().reportTo || Session.getEffectiveUser().getEmail();
+}
+
+/** The email you get: problems (or "all good"), allowances, and the last 7 days. */
+function sendHealthReport_(problems, canary, cap, weekly, forced) {
+  var tz = Session.getScriptTimeZone();
+  var weekAgo = Date.now() - 7 * 86400000;
+  var log = readTable_(EMAIL_LOG).rows.filter(function (r) { return new Date(r['Time']).getTime() > weekAgo; });
+  var count = function (f) { return log.filter(f).length; };
+  var kinds = ['alert', 'welcome', 'share', 'health', 'test'];
+  var hist = JSON.parse(PropertiesService.getScriptProperties().getProperty('CANARY_HISTORY') || '[]').slice(-7);
+  var subs = readTable_(SUBSCRIBERS).rows.filter(function (r) { return r['Status'] === 'subscribed'; }).length;
+  var waiting = readTable_(OUTBOX).rows.filter(function (r) { return !r['Result']; }).length;
+
+  var lines = [
+    ['Subscribers', String(subs)],
+    ['Alerts waiting to be sent', String(waiting)],
+    ['Resend (' + (cap.resend.configured ? cap.resend.from : 'not set up') + ')',
+      cap.resend.configured ? cap.resend.usedToday + ' sent today, ' + cap.resend.usedMonth + ' of 3,000 this month' : '—'],
+    ['Gmail', cap.gmail.left + ' of 100 left today'],
+    ['Daily delivery check', canary.status + (hist.length ? ' · last 7: ' + hist.map(function (h) {
+      return h.result === 'ok' ? '✓' : '✗';
+    }).join('') : '')],
+    ['Last 7 days', kinds.map(function (k) {
+      var n = count(function (r) { return r['Kind'] === k && r['Result'] === 'sent'; });
+      return n ? n + ' ' + k : '';
+    }).filter(Boolean).join(', ') || 'no emails'],
+    ['  through Resend / Gmail', count(function (r) { return r['Channel'] === 'resend' && r['Result'] === 'sent'; }) + ' / ' +
+      count(function (r) { return r['Channel'] === 'gmail' && r['Result'] === 'sent'; })],
+    ['  delivered / bounced / spam', count(function (r) { return /^delivered/.test(r['Delivery']); }) + ' / ' +
+      count(function (r) { return /^bounced/.test(r['Delivery']); }) + ' / ' +
+      count(function (r) { return /^complained/.test(r['Delivery']); }) + ' (Resend only)'],
+  ];
+  var subject = problems.length
+    ? '⚠️ STABL3 email: ' + problems.length + ' problem' + (problems.length > 1 ? 's' : '') + ' found'
+    : (weekly ? 'STABL3 email weekly check: all good' : 'STABL3 email check: all good') + (forced ? ' (test)' : '');
+  var html =
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222;max-width:600px">' +
+    '<h2 style="margin:0 0 12px;color:' + (problems.length ? '#b3261e' : '#2e7d32') + '">' +
+    (problems.length ? 'Something needs a look' : 'All good') + '</h2>' +
+    (problems.length
+      ? '<ol style="padding-left:20px">' + problems.map(function (p) { return '<li style="margin-bottom:8px">' + esc_(p) + '</li>'; }).join('') + '</ol>'
+      : '<p>No blocked or failed emails found.</p>') +
+    '<table cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin-top:12px">' +
+    lines.map(function (l) {
+      return '<tr><td style="border-bottom:1px solid #eee;color:#555">' + esc_(l[0]) + '</td>' +
+        '<td style="border-bottom:1px solid #eee">' + esc_(l[1]) + '</td></tr>';
+    }).join('') + '</table>' +
+    '<p style="color:#777;font-size:12px;margin-top:16px">Checked ' + Utilities.formatDate(new Date(), tz, 'MMM d, h:mm a') +
+    '. Every email is listed in the Email Log tab of the notification sheet. You get this report every Monday; ' +
+    'if a Monday passes without it, the checks themselves have stopped.</p></div>';
+  var text = (problems.length ? 'Something needs a look:\n- ' + problems.join('\n- ') : 'All good.') + '\n\n' +
+    lines.map(function (l) { return l[0] + ': ' + l[1]; }).join('\n');
+  try {
+    return sendMail_({ to: reportTo_(), subject: subject, htmlBody: html, body: text, name: 'STABL3 email check' },
+      'health', { prefer: 'gmail' });
+  } catch (err) {
+    console.error('Health report not sent: ' + err);
+    return null;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Self-tests (website /test page on your computer → src/setupProxy.js → here)
+// Every test email goes to you (REPORT_TO), never to anyone else.
+// ─────────────────────────────────────────────────────────────────────────────
+
+var SELFTEST_SCENARIOS_ = {
+  'alert-auto': { label: 'normal' },
+  'alert-resend-full': { label: 'Resend full, Gmail takes over', simulate: { resendFull: true } },
+  'alert-gmail-full': { label: 'Gmail full, Resend only', simulate: { gmailFull: true } },
+  'alert-both-full': { label: 'both full, waits', simulate: { resendFull: true, gmailFull: true } },
+  'alert-resend-error': { label: 'Resend refuses, Gmail takes over', simulate: { resendError: true } },
+};
+
+function handleSelfTest_(body) {
+  if (!SELFTEST_KEY_SHA256_ || sha256Hex_(String(body.key || '')) !== SELFTEST_KEY_SHA256_) {
+    return { ok: false, error: 'unauthorized' };
+  }
+  var scenario = String(body.scenario || '');
+  if (scenario === 'status') return { ok: true, status: statusSnapshot_() };
+
+  var cache = CacheService.getScriptCache();
+  var dayKey = 'selftest:' + Utilities.formatDate(new Date(), 'UTC', 'yyyyMMdd');
+  var n = Number(cache.get(dayKey) || 0);
+  if (n >= SELFTEST_MAX_PER_DAY_) return { ok: false, error: 'rate_limited' };
+  cache.put(dayKey, String(n + 1), 21600);
+
+  var me = reportTo_();
+  var sub = { Email: me, Token: '00000000-0000-0000-0000-000000000000' };
+  var sc = SELFTEST_SCENARIOS_[scenario];
+  try {
+    var sent;
+    if (sc) {
+      sent = sendListingEmail_(sub, sampleListing_(), {
+        kind: 'test', simulate: sc.simulate || {}, subjectPrefix: '[Test: ' + sc.label + '] ',
+      });
+    } else if (scenario === 'welcome') {
+      sent = sendWelcomeEmail_(sub, { kind: 'test', subjectPrefix: '[Test] ' });
+    } else if (scenario === 'share') {
+      sent = sendShareEmail_(me, sub.Token, sampleListing_(), 'Marie Tremblay',
+        'Saw this and thought of you, it is close to your work!', { kind: 'test', subjectPrefix: '[Test] ' });
+    } else if (scenario === 'canary') {
+      return { ok: true, canary: runCanary_(true) };
+    } else if (scenario === 'canary-check') {
+      return { ok: true, canary: runCanary_(false) };
+    } else if (scenario === 'health') {
+      return runHealthCheck_(true);
+    } else {
+      return { ok: false, error: 'unknown_scenario' };
+    }
+    return { ok: true, to: me, sent: sent };
+  } catch (err) {
+    if (err && err.noCapacity) return { ok: true, to: me, sent: { channel: 'none', waiting: true, notes: err.notes } };
+    return { ok: false, error: String((err && err.message) || err).slice(0, 300) };
+  }
+}
+
+function statusSnapshot_() {
+  var c = cfg_();
+  var props = PropertiesService.getScriptProperties();
+  return {
+    capacity: capacity_(),
+    alertsWaiting: readTable_(OUTBOX).rows.filter(function (r) { return !r['Result']; }).length,
+    subscribers: readTable_(SUBSCRIBERS).rows.filter(function (r) { return r['Status'] === 'subscribed'; }).length,
+    canary: JSON.parse(props.getProperty('CANARY_STATE') || '{}'),
+    canaryTo: c.canaryTo,
+    reportTo: reportTo_(),
+    replyTo: c.replyTo,
+    lastHealthCheck: props.getProperty('LAST_HEALTH_CHECK') || '',
+    healthCheckScheduled: ScriptApp.getProjectTriggers().some(function (t) {
+      return t.getHandlerFunction() === 'emailHealthCheck';
+    }),
+  };
+}
+
+function sampleListing_() {
+  var items = (contentfulQuery_(ALL_LISTINGS_QUERY).listingCollection || {}).items || [];
+  var pick = items.filter(function (l) { return l && !l.rented; })[0] || items[0];
+  if (!pick) throw new Error('No listings found in Contentful.');
+  return fetchListing_(pick.sys.id);
+}
+
+function sha256Hex_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // One-time setup & maintenance (run these from the Apps Script editor)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Run once after pasting the code and setting the Script Properties. Safe to re-run. */
 function setup() {
-  [SUBSCRIBERS, LISTINGS, OUTBOX, SHARES].forEach(getSheet_);
+  [SUBSCRIBERS, LISTINGS, OUTBOX, SHARES, EMAIL_LOG].forEach(getSheet_);
 
   var props = PropertiesService.getScriptProperties();
   if (!props.getProperty('WEBHOOK_KEY')) {
@@ -818,13 +1425,17 @@ function setup() {
   var count = seedListings_();
   console.log('Recorded ' + count + ' existing listings (nobody was emailed).');
 
-  var hasTrigger = ScriptApp.getProjectTriggers().some(function (t) {
-    return t.getHandlerFunction() === 'processOutbox';
-  });
-  if (!hasTrigger) ScriptApp.newTrigger('processOutbox').timeBased().everyMinutes(10).create();
-  console.log('Email sender runs every 10 minutes.');
+  var handlers = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+  if (handlers.indexOf('processOutbox') < 0) ScriptApp.newTrigger('processOutbox').timeBased().everyMinutes(10).create();
+  if (handlers.indexOf('emailHealthCheck') < 0) ScriptApp.newTrigger('emailHealthCheck').timeBased().everyHours(1).create();
+  console.log('Email sender runs every 10 minutes, the email health check every hour.');
 
-  if (!cfg_().mailingAddress) console.warn('MAILING_ADDRESS is not set — add it before going live (required by CASL).');
+  checkLabel_(); // Gmail label for the checks (also makes Google ask for the Gmail permission now)
+
+  var c = cfg_();
+  if (!c.resendKey || !c.resendFrom) console.log('Resend is not set up: emails go through Gmail only (100 a day).');
+  if (!c.canaryTo) console.log('CANARY_TO is not set: no daily delivery check yet.');
+  if (!c.mailingAddress) console.warn('MAILING_ADDRESS is not set — add it before going live (required by CASL).');
   showWebhookUrl();
 }
 
@@ -901,6 +1512,10 @@ function cfg_() {
     mailingAddress: p.MAILING_ADDRESS || '',
     mapboxToken: p.MAPBOX_TOKEN || '',
     sendWelcome: String(p.SEND_WELCOME_EMAIL || 'true').toLowerCase() !== 'false',
+    resendKey: p.RESEND_API_KEY || '',
+    resendFrom: p.RESEND_FROM || '',
+    canaryTo: p.CANARY_TO || '',
+    reportTo: p.REPORT_TO || '',
   };
   return CFG_CACHE_;
 }

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import ThemeSelector from "components/ThemeSelector";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { getTestMode, setTestModeAndReload, TestMode, TEST_MODES } from "./testMode";
+import EmailTests from "./EmailTests";
 
 /**
  * LOCAL TEST PAGES — http://localhost:3000/test
@@ -201,6 +202,10 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             them.
           </Typography>
         </Box>
+      </Section>
+
+      <Section title="5. Email system tests">
+        <EmailTests />
       </Section>
 
       <Box sx={{ textAlign: "center", mt: 3 }}>

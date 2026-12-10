@@ -1,0 +1,173 @@
+import { useState } from "react";
+import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
+
+/**
+ * Email system tests (local /test page only). Each button asks the backend (Apps Script) to run
+ * one scenario through src/setupProxy.js, which adds the private key from .env.local. Test
+ * emails only ever go to you (the backend's REPORT_TO / owner address).
+ */
+
+type Test = { id: string; label: string; sends: string; expect: string };
+
+const TESTS: Test[] = [
+  { id: "status", label: "Check status", sends: "No email", expect: "Each channel's allowance today, alerts waiting, the last checks." },
+  {
+    id: "alert-auto",
+    label: "Unit alert: normal",
+    sends: "1 email to you",
+    expect: "Goes through Resend, from your @stabl3.ca address (through Gmail while Resend isn't set up).",
+  },
+  {
+    id: "alert-resend-full",
+    label: "Resend is full",
+    sends: "1 email to you",
+    expect: "Gmail takes over: it comes from stabl3.rental@gmail.com.",
+  },
+  { id: "alert-gmail-full", label: "Gmail is full", sends: "1 email to you", expect: "Resend only: from your @stabl3.ca address." },
+  {
+    id: "alert-both-full",
+    label: "Both are full",
+    sends: "No email",
+    expect: "Nothing can go out: a real alert waits in the Outbox and goes out when the allowance refreshes.",
+  },
+  {
+    id: "alert-resend-error",
+    label: "Resend refuses (bad key)",
+    sends: "1 email to you",
+    expect: "Gmail takes over, and the refusal is written in the Email Log.",
+  },
+  { id: "welcome", label: "Welcome email", sends: "1 email to you", expect: "The “you're on the list” email, normal route." },
+  { id: "share", label: "Shared-unit email", sends: "1 email to you", expect: "The “Marie shared a unit with you” email, normal route." },
+  {
+    id: "canary",
+    label: "Full delivery check",
+    sends: "1 email to your check address",
+    expect:
+      "Resend → stabl3.ca → ImprovMX → your Gmail (filed under the label STABL3-checks). Press “Check delivery” a minute later.",
+  },
+  { id: "canary-check", label: "Check delivery", sends: "No email", expect: "Arrived, still on its way, in Spam, or missing." },
+  {
+    id: "health",
+    label: "Run the health check now",
+    sends: "1 report to you",
+    expect: "Problems found (or all good), allowances and the last 7 days, like the Monday report.",
+  },
+];
+
+const ERRORS: Record<string, string> = {
+  unknown_action: "The backend doesn't know these tests yet: the new version of the Apps Script isn't published.",
+  unauthorized: "The backend refused the test key (NOTIFY_SELFTEST_KEY in .env.local doesn't match Code.gs).",
+  rate_limited: "Daily test limit reached (40). Try again tomorrow.",
+};
+
+const channelText = (sent: any) =>
+  sent?.channel === "resend"
+    ? "Sent through Resend (from your @stabl3.ca address)."
+    : sent?.channel === "gmail"
+    ? "Sent through Gmail (from stabl3.rental@gmail.com)."
+    : sent?.waiting
+    ? "Not sent: no channel could take it. A real alert would wait in the Outbox."
+    : "";
+
+function describe(r: any): { severity: "success" | "info" | "warning" | "error"; lines: string[] } {
+  if (!r) return { severity: "info", lines: [] };
+  if (!r.ok) return { severity: "error", lines: [ERRORS[r.error] || `Failed: ${r.error}${r.detail ? ` — ${r.detail}` : ""}`] };
+  if (r.status) {
+    const s = r.status;
+    const re = s.capacity?.resend || {};
+    return {
+      severity: "info",
+      lines: [
+        re.configured
+          ? `Resend (${re.from}): ${re.usedToday} sent today (${re.leftToday} left), ${re.usedMonth} of 3,000 this month${re.fullToday ? " — full today" : ""}.`
+          : "Resend: not set up yet (Gmail only).",
+        `Gmail: ${s.capacity?.gmail?.left} of 100 left today.`,
+        `Subscribers: ${s.subscribers} · alerts waiting: ${s.alertsWaiting}.`,
+        `Delivery check: ${s.canaryTo ? `${s.canary?.result || "none yet"}${s.canary?.day ? ` (${s.canary.day})` : ""}` : "not set up (CANARY_TO)"}.`,
+        `Hourly health check: ${s.healthCheckScheduled ? "on" : "off (run setup)"}${s.lastHealthCheck ? `, last run ${new Date(s.lastHealthCheck).toLocaleString()}` : ""}.`,
+        `Reports go to ${s.reportTo}; replies to ${s.replyTo}.`,
+      ],
+    };
+  }
+  if (r.canary) {
+    return {
+      severity: r.canary.problem ? "warning" : "success",
+      lines: [`Delivery check: ${r.canary.status}.`].concat(r.canary.problem ? [r.canary.problem] : []),
+    };
+  }
+  if (r.problems) {
+    return {
+      severity: r.problems.length ? "warning" : "success",
+      lines: [
+        r.problems.length ? `${r.problems.length} problem(s):` : "No problems found.",
+        ...r.problems.map((p: string) => `• ${p}`),
+        r.reportSent ? `Report emailed (through ${r.reportChannel}).` : "Report not sent.",
+      ],
+    };
+  }
+  if (r.sent) {
+    const notes: string[] = r.sent.notes || [];
+    return {
+      severity: r.sent.waiting ? "warning" : "success",
+      lines: [channelText(r.sent), ...(notes.length ? [`Notes: ${notes.join("; ")}`] : []), ...(r.to ? [`To: ${r.to}`] : [])],
+    };
+  }
+  return { severity: "info", lines: [JSON.stringify(r).slice(0, 300)] };
+}
+
+const EmailTests = () => {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [results, setResults] = useState<Record<string, any>>({});
+
+  const run = async (id: string) => {
+    setBusy(id);
+    try {
+      const res = await fetch("/__selftest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario: id }),
+      });
+      const json = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+      setResults((prev) => ({ ...prev, [id]: json }));
+    } catch (err: any) {
+      setResults((prev) => ({ ...prev, [id]: { ok: false, error: err?.message || String(err) } }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Each button runs one situation on the real backend. Test emails only go to you, with the situation in the
+        subject (e.g. “[Test: Resend full, Gmail takes over]”). Every email also appears in the Email Log tab of the
+        notification sheet. Needs the dev server restarted after changes to <code>src/setupProxy.js</code>.
+      </Typography>
+      {TESTS.map((t) => {
+        const d = describe(results[t.id]);
+        return (
+          <Box key={t.id} sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+              <Button variant="outlined" size="small" onClick={() => run(t.id)} disabled={!!busy} sx={{ minWidth: 210 }}>
+                {busy === t.id ? <CircularProgress size={18} /> : t.label}
+              </Button>
+              <Typography variant="caption" color="text.secondary">
+                {t.sends}
+              </Typography>
+            </Box>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              Expected: {t.expect}
+            </Typography>
+            {d.lines.length > 0 && (
+              <Alert severity={d.severity} sx={{ mt: 1, py: 0, "& .MuiAlert-message": { whiteSpace: "pre-line" } }}>
+                {d.lines.join("\n")}
+              </Alert>
+            )}
+          </Box>
+        );
+      })}
+    </Box>
+  );
+};
+
+export default EmailTests;

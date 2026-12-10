@@ -119,6 +119,7 @@ const GetNotifiedButton = ({
       track("Get Notified Signed Up", { source });
     } catch (err) {
       console.error("Get Notified sign-up failed:", err);
+      track("Get Notified Failed", { source, error: String((err as any)?.message || err).slice(0, 120) });
       setStatus("error");
     }
   };

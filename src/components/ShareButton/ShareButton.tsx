@@ -246,6 +246,13 @@ const ShareButton = ({
       setView("sent");
       trackShare("email");
     } catch (err: any) {
+      // Counted too, with the reason (e.g. rate_limited = the day's email allowance is used up).
+      track("Share Failed", {
+        method: "email",
+        listing_id: listingId,
+        title,
+        error: String(err?.message || err).slice(0, 120),
+      });
       setSendError(
         err?.message === "rate_limited"
           ? "Lots of shares right now. Please try again later, or use your own email app."

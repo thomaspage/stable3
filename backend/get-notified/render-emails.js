@@ -74,7 +74,8 @@ function makeContext(captured) {
     WEB_APP_URL: 'https://script.google.com/macros/s/PREVIEW/exec',
   };
   return vm.createContext({
-    console,
+    // The preview has no spreadsheet, so the Email Log can't be written: not worth a warning.
+    console: { ...console, warn: (...a) => { if (!/Email Log not written/.test(String(a[0]))) console.warn(...a); } },
     PropertiesService: {
       getScriptProperties: () => ({
         getProperties: () => ({ ...props }),
@@ -142,4 +143,4 @@ function renderEmails(listing) {
   });
 }
 
-module.exports = { loadListing, renderEmails };
+module.exports = { loadListing, renderEmails, readEnv };

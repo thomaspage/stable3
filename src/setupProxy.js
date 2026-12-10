@@ -10,7 +10,16 @@
  *
  * Changes to this file or to render-emails.js need the dev server restarted.
  */
-const { loadListing, renderEmails } = require("../backend/get-notified/render-emails");
+const fs = require("fs");
+const path = require("path");
+const { loadListing, renderEmails, readEnv } = require("../backend/get-notified/render-emails");
+
+// The backend's address, read from src/constants.ts (NOTIFY_API).
+function notifyApi() {
+  const src = fs.readFileSync(path.join(__dirname, "constants.ts"), "utf8");
+  const m = src.match(/NOTIFY_API:\s*"(https:\/\/script\.google\.com\/[^"]+)"/);
+  return m ? m[1] : "";
+}
 
 const LISTING_CACHE_MS = 2 * 60 * 1000;
 const listingCache = new Map(); // listing id ("" = newest) → { at, promise }
@@ -53,6 +62,35 @@ function mailAppPage(email, dark) {
 }
 
 module.exports = function setupDevRoutes(app) {
+  // Email system self-tests (/test page → 5). Adds the private key from .env.local
+  // (NOTIFY_SELFTEST_KEY) here on your computer, so it never reaches the browser.
+  app.post("/__selftest", (req, res) => {
+    let raw = "";
+    req.on("data", (d) => { raw += d; });
+    req.on("end", async () => {
+      try {
+        const scenario = String(JSON.parse(raw || "{}").scenario || "").replace(/[^a-z-]/g, "");
+        const key = readEnv().NOTIFY_SELFTEST_KEY;
+        const api = notifyApi();
+        if (!key) return res.status(500).json({ ok: false, error: "NOTIFY_SELFTEST_KEY missing in .env.local" });
+        if (!api) return res.status(500).json({ ok: false, error: "NOTIFY_API not found in src/constants.ts" });
+        const r = await fetch(api, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "selftest", key, scenario }),
+        });
+        const text = await r.text();
+        try {
+          res.set("Cache-Control", "no-store").json(JSON.parse(text));
+        } catch {
+          res.status(502).json({ ok: false, error: `Backend answered HTTP ${r.status} (not JSON)`, detail: text.slice(0, 300) });
+        }
+      } catch (err) {
+        res.status(500).json({ ok: false, error: String((err && err.message) || err) });
+      }
+    });
+  });
+
   app.get("/__emails/list.json", async (req, res) => {
     try {
       const { listing, note } = await cachedListing(String(req.query.listing || ""));

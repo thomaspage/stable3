@@ -105,6 +105,48 @@ set, the Get Notified form opens a pre-filled email to STABL3 instead.
 - **Full flow:** in Contentful, publish a unit as *rented*, then untick *rented*
   and publish again. A row for each subscriber appears in **Outbox**, and the
   email goes out within 10 minutes.
+- **Email system tests:** http://localhost:3000/test → **5. Email system tests**.
+  One button per situation (normal, Resend full, Gmail full, both full, Resend
+  refusing, welcome, share, full delivery check, health report). Test emails
+  only go to you, with the situation in the subject. The dev server adds the
+  key from `.env.local` (`NOTIFY_SELFTEST_KEY`); only its SHA-256 fingerprint
+  is in `Code.gs`. Max 40 tests a day.
+
+## Sending through your own domain (Resend + ImprovMX)
+
+Without these, everything goes through this Gmail (100 a day).
+
+- **Receiving** (ImprovMX, free): addresses at stabl3.ca forward to
+  stabl3.rental@gmail.com. Used: `rentals@` (public address), `canary@` (the
+  daily delivery check), `dmarc@` (reports from big mail providers about mail
+  sent as stabl3.ca).
+- **Sending** (Resend, free: 100 a day, 3,000 a month): website emails come from
+  `rentals@stabl3.ca`. Gmail takes over when Resend is full or refuses.
+- **Settings at GoDaddy (DNS):** ImprovMX's two MX records and its SPF record,
+  Resend's DKIM record and its `send` records, and a DMARC record
+  (`v=DMARC1; p=none; rua=mailto:dmarc@stabl3.ca`). The website's own records
+  (GitHub Pages) stay as they are.
+- **Script Properties:** `RESEND_API_KEY` (you paste it; never in this repo),
+  `RESEND_FROM` = `rentals@stabl3.ca`, `REPLY_TO` = `rentals@stabl3.ca`,
+  `CANARY_TO` = `canary@stabl3.ca`. Then run `setup` once more (it adds the
+  **Email Log** tab and the hourly health check, and asks for Gmail access so
+  the check can find the delivery test and bounce messages).
+
+## Email health check (every hour)
+
+- Asks Resend whether each email was delivered, bounced or marked as spam. A
+  subscriber whose alert bounces (Status `bounced`) or who marks it as spam
+  (`unsubscribed`) is taken off the list.
+- Once a day after 7 a.m., sends a delivery check from `rentals@stabl3.ca` to
+  `canary@stabl3.ca` and looks for it in this Gmail within 45 minutes (Spam
+  included). It's filed under the label `STABL3-checks`.
+- Gmail's "could not deliver" messages, alerts waiting over 3 hours, and failed
+  emails since the last check.
+- Emails you (REPORT_TO, default this account) as soon as it finds a problem,
+  each problem once, and a report every Monday after 8 a.m. **If a Monday goes
+  by without the report, the checks themselves have stopped.**
+- Every email is a row in the **Email Log** tab: kind, recipient, channel
+  (resend / gmail), result, and Resend's delivery status.
 
 ## Day to day
 
@@ -114,14 +156,15 @@ set, the Get Notified form opens a pre-filled email to STABL3 instead.
 - **When an alert goes out:** when a listing is published as not rented and it
   is new, or it was rented the last time it was published. Editing an
   already-available listing does not re-send.
-- **Limits:** a regular Gmail account can send to about 100 people a day.
-  Anything over that stays in the Outbox and goes out automatically the next
-  day.
+- **Limits:** Resend 100 a day (3,000 a month), then this Gmail 100 a day.
+  Anything over that stays in the Outbox and goes out automatically when the
+  allowance refreshes. Each kind keeps a little room for the more important
+  ones: shares leave 15 on each channel, alerts 5, welcome emails 2.
 - **Shared by email:** on a unit page, Share → Email lets a visitor send a
   friend a "<name> shared a unit with you" email (same design as the alert,
   with their note). Each one is logged in the **Shares** tab. Limits: 20 per
   hour for everyone together, the same unit to the same person once per 6
-  hours, and the last 10 emails of the day are kept for alerts. Anyone listed
+  hours, and the last 15 emails of the day are kept for alerts. Anyone listed
   as `unsubscribed` in Subscribers never gets these. Run `sendTestShareEmail`
   to get a sample.
 - **Email images** (logo, share icons) are served by the website from
