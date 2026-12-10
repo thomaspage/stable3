@@ -521,8 +521,9 @@ function sendVisitOwnerEmail_(visit, opts) {
     'Also saved in the Visit Requests tab of your notification sheet.';
   return sendMail_({
     to: c.visitsTo || reportTo_(),
-    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'Visit request from ' + who + ' · ' +
-      visit.listingTitle + (moveIn ? ' · ' + moveIn : ''),
+    // Short: the sender already shows who it's from ("Alex Martin via STABL3").
+    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'Visit Request: ' +
+      visit.listingTitle + (moveIn ? ' - ' + moveIn : ''),
     htmlBody: layout_(rows, footer),
     body: 'New visit request from ' + who + (visit.name ? ' (' + visit.email + ')' : '') + ' for ' + visit.listingTitle +
       '\n\n' + visitDetailsText_(visit.fields) + '\n\nReply to this email to answer ' + who + ' directly.\n' + url,
@@ -1729,7 +1730,8 @@ function handleSelfTest_(body) {
       // both emails come to you.
       var l = sampleListing_();
       return handleVisit_({
-        listingId: l.sys.id, listingTitle: l.title, email: me, moveIn: '', language: 'en',
+        listingId: l.sys.id, listingTitle: l.title, email: me, applicantName: 'Test Person', moveIn: '2027-02-01',
+        language: 'en',
         fields: {
           'Listing': l.title, 'Applicant Email': me, 'Requested Move-In': 'Monday, February 1, 2027',
           'Reason for the Move': 'Test of the website\'s visit requests', 'Total Occupants': '2',
