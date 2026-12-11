@@ -40,6 +40,7 @@ const Tile = ({
   active,
   rented,
   videoTourLink,
+  swipeHint,
 }: TileProps) => {
   const {
     i18n: { language },
@@ -122,10 +123,10 @@ const Tile = ({
                 <ImageCarousel
                   images={images}
                   onClick={(index) => navigate(`/listings/${id}`)}
-                  // No thumbnail row: on touch screens the photo gives a little slide to the
-                  // left and back the first time the card is on screen, to show it swipes.
+                  // No thumbnail row: on the first cards, the photo gives a little slide to the
+                  // left and back once it's on screen, to show it swipes.
                   showPreviews={false}
-                  swipeHint
+                  swipeHint={swipeHint}
                   // Arrow keys flip the photos of the card under the mouse (or the
                   // first available unit's card). Rented cards don't take part.
                   keyboard={rented ? undefined : "hover"}

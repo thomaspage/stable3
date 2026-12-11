@@ -634,10 +634,18 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                         </Box>
                       </Box>
                     )}
-                    {/* 16 px between cards (was 24), on every screen. */}
-                    <Grid container spacing={2}>
-                      {tileListings
-                        .map((listing: any) => {
+                    {/* Between cards: 16 px side by side, 12 px between rows, on every screen. */}
+                    <Grid container columnSpacing={2} rowSpacing={1.5}>
+                      {(() => {
+                        const ordered = tileListings.slice().reverse();
+                        // The swipe hint: the first two cards that have more than one photo.
+                        const hinted = new Set(
+                          ordered
+                            .filter((l: any) => l.imagesCollection.items.filter((x: any) => x).length > 1)
+                            .slice(0, 2)
+                            .map((l: any) => l.sys.id)
+                        );
+                        return ordered.map((listing: any) => {
                           return (
                             <Grid
                               key={listing.sys.id}
@@ -665,11 +673,12 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                                 )}
                                 active={activeListingId === listing.sys.id}
                                 rented={listing.rented}
+                                swipeHint={hinted.has(listing.sys.id)}
                               />
                             </Grid>
                           );
-                        })
-                        .reverse()}
+                        });
+                      })()}
                     </Grid>
                   </Tiles>
                 )

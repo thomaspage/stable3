@@ -28,4 +28,6 @@ export interface TileProps {
   rented: boolean;
   /** YouTube URL — when present, a "Virtual Visit" play badge appears on the tile */
   videoTourLink?: string;
+  /** The photo gives its little "you can swipe" slide (the first cards of the list). */
+  swipeHint?: boolean;
 }

@@ -59,12 +59,6 @@ const SlideContent = ({
   );
 };
 
-// ── Swipe hint ──
-// Only the first few carousels on the page give the hint, once each, so scrolling a long list
-// doesn't make every card move.
-const SWIPE_HINTS_PER_PAGE = 2;
-let swipeHintsShown = 0;
-
 // ── Arrow keys ──
 // Carousels with keyboard="hover" (listing cards) share one key listener: the arrow keys
 // move the card under the mouse, or the first card on the page when none is hovered.
@@ -148,13 +142,11 @@ const ImageCarousel = ({
       } as React.CSSProperties)
     : undefined;
 
-  // swipeHint: on touch screens and phone/tablet widths (so also in the test pages' phone
-  // frames), once the carousel is mostly on screen, the photo slides a little to the left (the
-  // edge of the next photo shows) and back. Not on wide screens with a mouse (they have the
-  // arrows), nor with reduced motion.
+  // swipeHint (the parent picks which carousels, e.g. the first two cards): once the carousel
+  // is mostly on screen, the photo slides a little to the left (the edge of the next photo
+  // shows) and back, on every screen. Not with reduced motion.
   useEffect(() => {
     if (!swipeHint || !swiperInstance || images.length < 2) return;
-    if (!window.matchMedia?.("(hover: none), (max-width: 899.95px)").matches) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const el = containerRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -163,8 +155,6 @@ const ImageCarousel = ({
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         observer.disconnect();
-        if (swipeHintsShown >= SWIPE_HINTS_PER_PAGE) return;
-        swipeHintsShown += 1;
         const s = swiperInstance;
         // One little slide left and back (skipped once the visitor has swiped).
         const peek = () => {
