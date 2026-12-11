@@ -347,6 +347,15 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
    * Handler for when a map popup/marker is clicked
    * Highlights the corresponding listing in the list view
    */
+  // The logo, clicked while already on this page (e.g. in Map view): back to the List view,
+  // filters closed, top of the list. (Coming from another page, the list is shown anyway.)
+  useEffect(() => {
+    if (!(location.state as { listView?: boolean } | null)?.listView) return;
+    setView("list");
+    setIsSidebarOpen(false);
+    viewRef.current?.scrollTo({ top: 0 });
+  }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handlePopupClick = useCallback((feature: Feature) => {
     setActiveListingId(feature.id);
   }, [setActiveListingId]);

@@ -180,8 +180,8 @@ const ImageCarousel = ({
             }, 450)
           );
         };
-        // About a second after it's on screen, then once more 3 seconds later.
-        timers.push(window.setTimeout(peek, 1100), window.setTimeout(peek, 4100));
+        // About a second after it's on screen, then once more 4 seconds later.
+        timers.push(window.setTimeout(peek, 1100), window.setTimeout(peek, 5100));
       },
       { threshold: 0.7 }
     );

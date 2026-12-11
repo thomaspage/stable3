@@ -182,6 +182,7 @@ const Tile = ({
                 sx={{
                   display: "flex",
                   alignItems: "center",
+                  justifyContent: "center",
                   whiteSpace: "nowrap",
                   fontSize: `min(0.95rem, calc(100cqw / ${FACTS_WIDTH_EM}))`,
                   my: 0.25,

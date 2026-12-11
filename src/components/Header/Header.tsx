@@ -192,7 +192,8 @@ const Header = ({
 
   return (
     <HeaderContainer ref={containerRef} alignWithContainer={alignWithContainer}>
-      <Link to="/listings" className="header-logo-link" style={{ display: "inline-flex", alignItems: "center" }}>
+      {/* The logo: back to the listings, in List view (also from the Map view of that page). */}
+      <Link to="/listings" state={{ listView: true }} className="header-logo-link" style={{ display: "inline-flex", alignItems: "center" }}>
         <Logo src={logo} className="header-logo" alt="Gestion STABL3 Management" />
       </Link>
 

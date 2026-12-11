@@ -61,6 +61,7 @@ export const Description = styled(Typography)({
 
 export const TileContent = styled("div")({
   padding: "10px 10px 15px 10px",
+  textAlign: "center",
   // The title's size follows this box's width.
   containerType: "inline-size",
 })
