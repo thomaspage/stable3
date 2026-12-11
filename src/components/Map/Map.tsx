@@ -286,6 +286,11 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     const feature = popup.feature;
     // "Unit #2" / "Unité #2" stays on one line when the title wraps.
     const title = unitTitle(feature.title, language).replace(/ (Unit\S*) (#?\S+)$/, " $1\u00a0$2").replace(/ (#\S+)$/, "\u00a0$1");
+    // Sideways, the title takes two lines to use the card's height: the address (without its
+    // trailing comma), then the unit ("459 La Verendrye Est." / "Unité #2"). Titles without
+    // a unit stay on one line.
+    const unitMatch = title.match(/^(.*?)[,\s\u00a0]+(Unit\S*[\s\u00a0]*#?[\s\u00a0]*\S+)$/);
+    const titleLines = sideways && unitMatch ? [unitMatch[1], unitMatch[2]] : [title];
     const link = `/listings/${feature.id}`;
 
     // Availability, worded like the listing page.
@@ -367,7 +372,15 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
                 : fitTitle(1.05)),
             }}
           >
-            {title}
+            {titleLines.length === 2 ? (
+              <>
+                {titleLines[0]}
+                <br />
+                {titleLines[1]}
+              </>
+            ) : (
+              title
+            )}
           </Typography>
         </Link>
         {!sideways && feature.description && (
@@ -399,7 +412,7 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     // fits in 280). Facts longer than that wrap under each other.
     const price = feature.price ? formatCurrency({ amount: feature.price, language }) : "";
     const ff = theme.typography.fontFamily;
-    const titleW = textWidth(title, `700 16.8px ${ff}`) + title.length * 0.13 + 6;
+    const titleW = Math.max(...titleLines.map((line) => textWidth(line, `700 16.8px ${ff}`) + line.length * 0.13 + 6));
     // (Icon 18 + gap 2, the text with its 0.45 px letter spacing; 10 px between facts.)
     const factsW = facts.reduce((sum, f) => sum + 20 + textWidth(f.text, `400 13.6px ${ff}`) + f.text.length * 0.46, 0) + 10 * Math.max(0, facts.length - 1) + 4;
     const labelW = (s: string) => (s ? textWidth(s, `700 12px ${ff}`) + 14 : 0);

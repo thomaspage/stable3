@@ -210,7 +210,9 @@ const Tile = ({
                     justifyContent: "center",
                     whiteSpace: "nowrap",
                     fontSize: SMALL_TEXT_SIZE,
-                    my: 0.25,
+                    mt: 0.25,
+                    // A little air before the highlights.
+                    mb: "5px",
                   }}
                 >
                   {facts.map((f, i) => (
