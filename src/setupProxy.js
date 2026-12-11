@@ -5,7 +5,8 @@
  * Email previews for /loading-devices.html → Emails, built from backend/get-notified/Code.gs
  * on every request (edit Code.gs, refresh, see the change; nothing is sent):
  *   /__emails/list.json?listing=<id>              subjects, senders and plain text of each email
- *   /__emails/<key>.html?theme=dark&listing=<id>  one email (key: alert, shared, welcome)
+ *   /__emails/<key>.html?theme=dark&listing=<id>  one email (key: alert, shared, welcome, …;
+ *                                                 French versions end in -fr, e.g. alert-fr)
  * Without ?listing= the newest listing in Contentful is used.
  *
  * Changes to this file or to render-emails.js need the dev server restarted.
@@ -69,7 +70,9 @@ module.exports = function setupDevRoutes(app) {
     req.on("data", (d) => { raw += d; });
     req.on("end", async () => {
       try {
-        const scenario = String(JSON.parse(raw || "{}").scenario || "").replace(/[^a-z-]/g, "");
+        const asked = JSON.parse(raw || "{}");
+        const scenario = String(asked.scenario || "").replace(/[^a-z-]/g, "");
+        const lang = asked.lang === "fr" ? "fr" : "en"; // "fr": the French version of the email
         const key = readEnv().NOTIFY_SELFTEST_KEY;
         const api = notifyApi();
         if (!key) return res.status(500).json({ ok: false, error: "NOTIFY_SELFTEST_KEY missing in .env.local" });
@@ -77,7 +80,7 @@ module.exports = function setupDevRoutes(app) {
         const r = await fetch(api, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ action: "selftest", key, scenario }),
+          body: JSON.stringify({ action: "selftest", key, scenario, lang }),
         });
         const text = await r.text();
         try {

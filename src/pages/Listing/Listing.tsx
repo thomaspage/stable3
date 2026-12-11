@@ -50,6 +50,7 @@ import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import ImageCarousel from "components/ImageCarousel";
 import Map from "components/Map";
 import { EXTERNAL_URLS } from "../../constants";
+import { AMENITY_LABELS_FR, LEGACY_AMENITY_LABELS, MAIN_APPLIANCE_NAMES_FR } from "./amenitiesFr";
 import GetNotifiedButton from "components/GetNotified";
 import LogoLoader from "components/LogoLoader";
 import { PAGE_TITLES, usePageTitle } from "../../hooks/usePageTitle";
@@ -171,14 +172,19 @@ const consolidateAmenities = (list: string[]): string[] => {
   return Array.from(out);
 };
 
-// Resolves an amenity to its display label. Handles both static label lookups
-// and the dynamic "__mainAppliances:Fridge,Stove,Washer" marker.
-const getAmenityLabel = (amenity: string): string => {
+// Resolves an amenity to its display label (English or French). Handles both static label
+// lookups and the dynamic "__mainAppliances:Fridge,Stove,Washer" marker.
+const getAmenityLabel = (amenity: string, language: string): string => {
+  const fr = language === "fr";
   if (amenity.startsWith(MAIN_APPLIANCES_PREFIX)) {
     const names = amenity.substring(MAIN_APPLIANCES_PREFIX.length).split(",");
-    return `${names.length}x Appliances Included (${names.join(", ")})`;
+    return fr
+      ? `${names.length} électroménagers inclus (${names.map((n) => MAIN_APPLIANCE_NAMES_FR[n] ?? n).join(", ")})`
+      : `${names.length}x Appliances Included (${names.join(", ")})`;
   }
-  return AMENITY_LABELS[amenity] ?? amenity;
+  const legacy = LEGACY_AMENITY_LABELS[amenity];
+  if (fr) return AMENITY_LABELS_FR[amenity] ?? legacy?.fr ?? AMENITY_LABELS[amenity] ?? amenity;
+  return AMENITY_LABELS[amenity] ?? legacy?.en ?? amenity;
 };
 
 // Auto-catches any new Contentful amenity whose name contains one of these
@@ -333,7 +339,7 @@ const LISTING_QUERY = gql`
         id
       }
       price
-      title
+      title(locale: "en") # the address: the same in every language
       description
       amenities
       videoTourLink
@@ -351,7 +357,7 @@ const LISTING_QUERY = gql`
           sys {
             id
           }
-          title
+          title(locale: "en") # the address: the same in every language
           description
           url
         }
@@ -544,7 +550,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         });
 
   const shareUrl = `${window.location.origin}/listings/${id}`;
-  const shareText = `Check out this unit for rent: ${data.listing.title}${formattedDate ? ` (${formattedDate})` : ""}`;
+  const shareText = `${t("listing.shareText", { title: data.listing.title })}${formattedDate ? ` (${formattedDate})` : ""}`;
 
   return (
     <ListingContainer>
@@ -600,7 +606,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           // Share button lines up with their right edge. A bit smaller on phones.
           sx={{ fontSize: { xs: "0.875rem", sm: "1rem" }, textTransform: 'none', ml: '-12px' }}
         >
-          Back to Listings
+          {t("listing.back")}
         </Button>
         {isPhone ? (
           // Phones: round Share button floating at the bottom right, within thumb reach,
@@ -628,7 +634,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           />
         ) : (
           <ShareButton
-            label="Share"
+            label={t("share.button")}
             variant="outlined"
             // Outlined "Share" button, so it stands out: we want visitors to share a lot.
             sx={{ textTransform: "none", fontWeight: 700, fontSize: "1rem", px: 2, "& .MuiSvgIcon-root": { fontSize: 22 } }}
@@ -699,7 +705,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               {videoThumbnail && (
                 <img
                   src={videoThumbnail}
-                  alt="Video tour"
+                  alt={t("listing.videoTour")}
                   loading="lazy"
                   style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", opacity: 0.85 }}
                 />
@@ -727,7 +733,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 }}
               >
                 <PlayArrow sx={{ fontSize: 18, color: "primary.main" }} />
-                Virtual Visit
+                {t("common.virtualVisit")}
               </Box>
               <Box
                 className="play-icon"
@@ -798,7 +804,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           {videoThumbnail && (
             <img
               src={videoThumbnail}
-              alt="Video tour"
+              alt={t("listing.videoTour")}
               loading="lazy"
               style={{
                 position: "absolute",
@@ -854,7 +860,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             }}
           >
             <PlayArrow sx={{ fontSize: 18, color: "primary.main" }} />
-            Virtual Visit
+            {t("common.virtualVisit")}
           </Box>
         </Box>
       )}
@@ -878,7 +884,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             {videoId && videoOpen && (
               <iframe
                 src={`https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0`}
-                title="Video tour"
+                title={t("listing.videoTour")}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
                 style={{
@@ -972,7 +978,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     target="_blank"
                     href={`https://maps.google.com/?q=${resolvedLocation.lat},${resolvedLocation.lon}`}
                   >
-                    <Typography variant="body2" sx={{ fontSize: "17px" }}>View on map</Typography>
+                    <Typography variant="body2" sx={{ fontSize: "17px" }}>{t("listing.viewOnMap")}</Typography>
                   </StyledLink>
                 </>
               )}
@@ -1057,7 +1063,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 <Divider sx={{ mb: 1 }} />
                 <AmenitiesList>
                   {items.map(amenity => (
-                    <Typography key={amenity}>- {getAmenityLabel(amenity)}</Typography>
+                    <Typography key={amenity}>- {getAmenityLabel(amenity, language)}</Typography>
                   ))}
                 </AmenitiesList>
               </div>
@@ -1066,9 +1072,9 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           return (
             <AmenitiesContainer>
               <Typography variant="h5" sx={{ fontWeight: 700 }}>{t("common.details")}</Typography>
-              {renderSection("Inclusions / Exclusions", inclusions)}
-              {renderSection("Pet Policy", pets)}
-              {renderSection("Additional Features", features)}
+              {renderSection(t("listing.inclusions"), inclusions)}
+              {renderSection(t("listing.pets"), pets)}
+              {renderSection(t("listing.features"), features)}
             </AmenitiesContainer>
           );
         })()}
@@ -1094,7 +1100,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           }}
           sx={{ height: 48, padding: "10px 24px", fontSize: "1rem", textTransform: "uppercase", boxSizing: "border-box", border: "1px solid transparent" }}
         >
-          {"BOOK A VISIT"}
+          {t("header.bookVisit")}
         </Button>
 
         <Button
@@ -1105,7 +1111,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           onClick={() => track("Apply Clicked", { source: "unit-page", ...unitInfo })}
           sx={{ textTransform: "uppercase", height: 48, padding: "10px 24px", fontSize: "1rem", boxSizing: "border-box" }}
         >
-          APPLY DIRECTLY
+          {t("header.applyDirectly")}
         </Button>
 
         {/* Quieter row: Share and Contact us as text links (phones: Contact us only, since
@@ -1115,7 +1121,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             <>
               <ShareButton
                 variant="text"
-                label="Share"
+                label={t("share.button")}
                 url={shareUrl}
                 listingId={id}
                 title={data.listing.title}
@@ -1130,11 +1136,11 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             variant="text"
             startIcon={<MailOutline />}
             // Opens an email to STABL3 about this unit, with its link a few lines down.
-            href={`${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(`Question about ${data.listing.title}`)}&body=${encodeURIComponent(`\n\n\n${shareUrl}`)}`}
+            href={`${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(t("listing.questionSubject", { title: data.listing.title }))}&body=${encodeURIComponent(`\n\n\n${shareUrl}`)}`}
             onClick={() => track("Contact Us Clicked", { source: "unit-page", ...unitInfo })}
             sx={{ fontWeight: 700, textTransform: "none", fontSize: "1rem" }}
           >
-            Contact us
+            {t("listing.contactUs")}
           </Button>
         </Box>
 
@@ -1143,10 +1149,10 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           <Divider sx={{ width: "100%", maxWidth: 420, my: 0.5 }} />
         </Box>
         <Box sx={{ flexBasis: "100%", display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 0.5 }}>
-          <Typography color="text.secondary">Not the right fit?</Typography>
+          <Typography color="text.secondary">{t("listing.notRightFit")}</Typography>
           <GetNotifiedButton
             source="listing-page"
-            label="Get notified about new units"
+            label={t("listing.getNotified")}
             variant="text"
             sx={{ fontWeight: 700 }}
           />

@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Button, Drawer, IconButton, PaletteMode, Tooltip, useTheme } from "@mui/material";
+import { Box, Button, Divider, Drawer, IconButton, PaletteMode, Tooltip, useTheme } from "@mui/material";
 import { Close as CloseIcon, Menu as MenuIcon, NotificationsActive } from "@mui/icons-material";
 import logoDark from "../../assets/logoDark.png";
 import logoLight from "../../assets/logoLight.png";
 import {
   BellButton,
   BelowOptions,
+  BurgerSideSlot,
   HeaderContainer,
   HeaderOptions,
   IconGroup,
@@ -25,9 +26,14 @@ import {
 import ApplyButton from "components/ApplyButton";
 import GetNotifiedButton from "components/GetNotified";
 import ThemeSelector from "components/ThemeSelector";
+import LanguageSwitch from "components/LanguageSwitch";
+import { useTranslation } from "react-i18next";
 import { useUnitsAvailable } from "../../hooks/useUnitsAvailable";
 import { EXTERNAL_URLS } from "../../constants";
 import { pageType, track } from "../../analytics";
+
+/** The phone menu's buttons: full width, all the same height and text size. */
+const MENU_BUTTON_SX = { width: "100%", minHeight: 48, padding: "10px 16px", fontSize: "1rem", textTransform: "uppercase" } as const;
 
 /**
  * Header: logo on the left; on the right Book a visit, Apply, the Get Notified bell and the
@@ -58,6 +64,7 @@ const Header = ({
   onCollapsedChange?: (collapsed: boolean) => void;
 }) => {
   const theme = useTheme();
+  const { t } = useTranslation();
   const logo = theme.palette.mode === "dark" ? logoDark : logoLight;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
@@ -106,9 +113,9 @@ const Header = ({
         : window.innerWidth >= theme.breakpoints.values.md
         ? LOGO_HEIGHT_COMPUTER
         : LOGO_HEIGHT_TABLET;
-      // right.offsetWidth: the buttons at their natural width; + its 16 px right margin and
+      // right.offsetWidth: the buttons at their natural width; + its right margin (if any) and
       // a little slack so the buttons never touch the logo.
-      const needed = logoHeight * LOGO_RATIO + 16 + right.offsetWidth + 16 + 8;
+      const needed = logoHeight * LOGO_RATIO + 16 + right.offsetWidth + (parseFloat(getComputedStyle(right).marginRight) || 0) + 8;
       setCollapsed(needed > available);
     };
     check();
@@ -145,7 +152,7 @@ const Header = ({
         }}
         sx={sx}
       >
-        CONTACT US
+        {t("header.contactUs")}
       </Button>
     ) : (
       <Button
@@ -165,11 +172,11 @@ const Header = ({
         }}
         sx={sx}
       >
-        BOOK A VISIT
+        {t("header.bookVisit")}
       </Button>
     );
 
-  const applyLabel = isBookingPage ? "APPLY DIRECTLY" : undefined;
+  const applyLabel = isBookingPage ? t("header.applyDirectly") : undefined;
 
   return (
     <HeaderContainer ref={containerRef} alignWithContainer={alignWithContainer}>
@@ -195,8 +202,8 @@ const Header = ({
               <GetNotifiedButton
                 source={`header-bell${sourceSuffix}`}
                 renderButton={(open) => (
-                  <Tooltip title="Get notified of new units">
-                    <BellButton size="large" color="inherit" onClick={open} aria-label="Get notified of new units">
+                  <Tooltip title={t("header.bell")}>
+                    <BellButton size="large" color="inherit" onClick={open} aria-label={t("header.bell")}>
                       <NotificationsActive fontSize="large" />
                     </BellButton>
                   </Tooltip>
@@ -205,42 +212,64 @@ const Header = ({
             )}
 
             {setMode && <ThemeSelector setMode={setMode} />}
+            <LanguageSwitch />
           </IconGroup>
         </HeaderOptions>
         {belowOptions && <BelowOptions className="header-below">{belowOptions}</BelowOptions>}
       </RightColumn>
 
-      {/* Burger (when the buttons don't fit). */}
+      {/* Burger (when the buttons don't fit), with the language right beside it (one tap,
+          without opening the menu). */}
       {collapsed && (
+        <span style={{ display: "inline-flex", alignItems: "center" }}>
+        <BurgerSideSlot>
+          <LanguageSwitch place="bar" />
+        </BurgerSideSlot>
         <MobileMenuButton
           className="header-burger"
           color="inherit"
-          aria-label="Menu"
+          aria-label={t("header.menu")}
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
         >
           {mobileMenuOpen ? <CloseIcon /> : <MenuIcon />}
         </MobileMenuButton>
+        </span>
       )}
 
       <Drawer anchor="right" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)}>
         <MobileDrawerContent>
-          <IconButton onClick={() => setMobileMenuOpen(false)} aria-label="Close menu" sx={{ alignSelf: "flex-end", marginBottom: 1 }}>
-            <CloseIcon />
-          </IconButton>
+          {/* Top row: the English | Français slider on the left, in line with the X. */}
+          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, mb: 1 }}>
+            <LanguageSwitch place="menu" />
+            <IconButton onClick={() => setMobileMenuOpen(false)} aria-label={t("header.closeMenu")} sx={{ mr: -1 }}>
+              <CloseIcon />
+            </IconButton>
+          </Box>
 
+          {/* The actions: one full-width button each, all the same size. */}
           {!isBookingPage &&
-            bookOrContactButton(
-              { minHeight: 48, padding: "10px 24px", fontSize: "1rem", marginBottom: 1, textTransform: "uppercase" },
-              () => setMobileMenuOpen(false)
-            )}
+            bookOrContactButton(MENU_BUTTON_SX, () => setMobileMenuOpen(false))}
 
-          <ApplyButton label={applyLabel} />
+          <ApplyButton label={applyLabel} fullWidth />
 
           {showBell && (
-            <GetNotifiedButton source={`header-menu${sourceSuffix}`} variant="outlined" color="primary" size="large" />
+            <GetNotifiedButton
+              source={`header-menu${sourceSuffix}`}
+              variant="outlined"
+              color="primary"
+              size="large"
+              fullWidth
+              sx={MENU_BUTTON_SX}
+            />
           )}
 
-          {setMode && <ThemeSelector setMode={setMode} />}
+          {/* Settings under a line: light / dark, with its name. */}
+          {setMode && (
+            <>
+              <Divider sx={{ my: 0.5 }} />
+              <ThemeSelector setMode={setMode} labeled />
+            </>
+          )}
         </MobileDrawerContent>
       </Drawer>
     </HeaderContainer>

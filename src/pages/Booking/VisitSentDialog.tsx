@@ -1,5 +1,6 @@
 import { Box, Button, Dialog, DialogContent, Typography } from "@mui/material";
 import CheckCircleOutline from "@mui/icons-material/CheckCircleOutline";
+import { useTranslation } from "react-i18next";
 import GetNotifiedButton from "../../components/GetNotified";
 import SpamWarning from "../../components/SpamWarning";
 
@@ -17,47 +18,50 @@ const VisitSentDialog = ({
   onClose: () => void;
   /** "Back to listing" */
   onBack: () => void;
-}) => (
-  <Dialog
-    open={open}
-    onClose={onClose}
-    maxWidth="xs"
-    fullWidth
-    aria-labelledby="visit-sent-title"
-    PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
-  >
-    <DialogContent sx={{ textAlign: "center", px: { xs: 3, sm: 4 }, pt: 4, pb: 4 }}>
-      <CheckCircleOutline sx={{ fontSize: 56, color: "primary.main", display: "block", mx: "auto", mb: 1.5 }} />
-      <Typography id="visit-sent-title" variant="h5" component="h2" fontWeight={700}>
-        Thank you!
-      </Typography>
-      <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5 }}>
-        Your visit request was sent. We'll reply to your email as soon as possible to schedule your visit.
-      </Typography>
-      <SpamWarning>Check there for our confirmation email and mark it as “Safe”.</SpamWarning>
-
-      <Box sx={{ mt: 3, pt: 3, borderTop: 1, borderColor: "divider" }}>
-        <Typography variant="body2" color="text.secondary">
-          Want to hear about other units as they become available?
+}) => {
+  const { t } = useTranslation();
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="xs"
+      fullWidth
+      aria-labelledby="visit-sent-title"
+      PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
+    >
+      <DialogContent sx={{ textAlign: "center", px: { xs: 3, sm: 4 }, pt: 4, pb: 4 }}>
+        <CheckCircleOutline sx={{ fontSize: 56, color: "primary.main", display: "block", mx: "auto", mb: 1.5 }} />
+        <Typography id="visit-sent-title" variant="h5" component="h2" fontWeight={700}>
+          {t("visitSent.title")}
         </Typography>
-        <GetNotifiedButton
-          source="booking-confirmation"
-          variant="outlined"
-          sx={{ mt: 1.5, borderRadius: 999, px: 2.5 }}
-        />
-      </Box>
+        <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5 }}>
+          {t("visitSent.body")}
+        </Typography>
+        <SpamWarning>{t("spam.visit")}</SpamWarning>
 
-      <Button
-        variant="contained"
-        size="large"
-        disableElevation
-        onClick={onBack}
-        sx={{ mt: 3, textTransform: "uppercase", minWidth: 180 }}
-      >
-        Back to listing
-      </Button>
-    </DialogContent>
-  </Dialog>
-);
+        <Box sx={{ mt: 3, pt: 3, borderTop: 1, borderColor: "divider" }}>
+          <Typography variant="body2" color="text.secondary">
+            {t("visitSent.otherUnits")}
+          </Typography>
+          <GetNotifiedButton
+            source="booking-confirmation"
+            variant="outlined"
+            sx={{ mt: 1.5, borderRadius: 999, px: 2.5 }}
+          />
+        </Box>
+
+        <Button
+          variant="contained"
+          size="large"
+          disableElevation
+          onClick={onBack}
+          sx={{ mt: 3, textTransform: "uppercase", minWidth: 180 }}
+        >
+          {t("visitSent.back")}
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+};
 
 export default VisitSentDialog;

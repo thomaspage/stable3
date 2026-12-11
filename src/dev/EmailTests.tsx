@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 
 /**
  * Email system tests (local /test page only). Each button asks the backend (Apps Script) to run
@@ -181,13 +181,15 @@ const EmailTests = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, any>>({});
   const [all, setAll] = useState<{ step: string; done: number; summary?: string; failed?: string[] } | null>(null);
+  // Language of the alert, welcome, shared-unit and visit emails (the others are for you: English).
+  const [lang, setLang] = useState<"en" | "fr">("en");
 
   const call = async (id: string) => {
     try {
       const res = await fetch("/__selftest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenario: id }),
+        body: JSON.stringify({ scenario: id, lang }),
       });
       return await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
     } catch (err: any) {
@@ -240,6 +242,23 @@ const EmailTests = () => {
         subject (e.g. “[Test: Resend full, Gmail takes over]”). Every email also appears in the Email Log tab of the
         notification sheet. Needs the dev server restarted after changes to <code>src/setupProxy.js</code>.
       </Typography>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mb: 1 }}>
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={lang}
+          onChange={(_, v) => v && setLang(v)}
+          disabled={!!busy}
+          aria-label="Language of the test emails"
+        >
+          <ToggleButton value="en">English</ToggleButton>
+          <ToggleButton value="fr">Français</ToggleButton>
+        </ToggleButtonGroup>
+        <Typography variant="caption" color="text.secondary">
+          Language of the unit alert, welcome, shared-unit and visit confirmation emails (as a visitor using the
+          website in that language gets them). Your own emails stay in English.
+        </Typography>
+      </Box>
       <Box sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
           <Button variant="contained" size="small" onClick={runAll} disabled={!!busy} sx={{ minWidth: 210 }}>

@@ -152,7 +152,7 @@ const Tile = ({
               }}
             >
               <PlayArrow sx={{ fontSize: 18, color: "primary.main" }} />
-              Virtual Visit
+              {t("common.virtualVisit")}
             </Box>
           )}
         </Box>

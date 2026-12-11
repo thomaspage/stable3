@@ -1,3 +1,4 @@
+import i18n from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import {
   BlurredImage,
@@ -183,7 +184,7 @@ const ImageCarousel = ({
               key={img.sys?.id || idx}
               loading="lazy"
               src={photoUrl(img.url, 200, 60)}
-              alt={`Photo ${idx + 1} of ${images.length}`}
+              alt={i18n.t("common.photoOf", { n: idx + 1, total: images.length })}
               onClick={(e) => { e.stopPropagation(); e.preventDefault(); swiperInstance?.slideTo(idx); }}
             />
           ))}

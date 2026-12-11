@@ -1,9 +1,10 @@
 import { useEffect } from "react";
+import i18n from "../i18n";
 
 /**
  * Browser-tab title (also what Google shows as the result's headline), e.g.
  * "459 La Verendrye Est. Unit #2 | STABL3 Gatineau". Nothing changes while `title` is empty
- * (a page still loading keeps the previous title). scripts/postbuild.js writes the same
+ * (a page still loading keeps the previous title). scripts/postbuild.js writes the English
  * titles into each unit's page for search engines and link previews.
  */
 export const usePageTitle = (title?: string | null) => {
@@ -12,9 +13,10 @@ export const usePageTitle = (title?: string | null) => {
   }, [title]);
 };
 
+// In the current language (the page re-renders when it changes, so the title follows).
 export const PAGE_TITLES = {
-  listings: "Apartments for Rent in Gatineau | STABL3",
-  unit: (unit: string) => `${unit} | STABL3 Gatineau`,
-  booking: (unit: string) => `Book a Visit: ${unit} | STABL3 Gatineau`,
-  notFound: "Page Not Found | STABL3",
+  listings: () => i18n.t("titles.listings"),
+  unit: (unit: string) => i18n.t("titles.unit", { unit }),
+  booking: (unit: string) => i18n.t("titles.booking", { unit }),
+  notFound: () => i18n.t("titles.notFound"),
 };

@@ -116,11 +116,28 @@ function makeContext(captured) {
   });
 }
 
-/** A made-up visit request, shaped like the website sends it. */
-function sampleVisit(listing) {
+/**
+ * A made-up visit request, shaped like the website sends it. lang 'fr': sent from the French
+ * website (English answers for you, French ones for the applicant's confirmation).
+ */
+function sampleVisit(listing, lang) {
   return {
     id: 'preview', listingId: listing.sys.id, listingTitle: listing.title, email: 'applicant@example.com', name: 'Alex Martin',
-    moveIn: '2027-02-01', moveInText: 'Monday, February 1, 2027', language: 'en', test: false,
+    moveIn: '2027-02-01', moveInText: 'Monday, February 1, 2027', language: lang === 'fr' ? 'fr' : 'en', test: false,
+    visitorFields: lang === 'fr' ? {
+      'Logement': listing.title,
+      'Emplacement': 'https://maps.google.com/?q=45.50,-75.64',
+      'Courriel': 'applicant@example.com',
+      "Date d'emménagement souhaitée": 'lundi 1er février 2027',
+      'Raison du déménagement': 'Plus proche du travail',
+      "Nombre d'occupants": '2',
+      'Occupants': '\n  - Moi-même : 1\n  - Conjoint(e) : 1',
+      'Signataires du bail': '\n  1. Locataire : Alex Martin\n     Emploi : Emploi à temps plein\n     Revenu annuel : 55 000 $ – 64 999 $',
+      'Animaux': 'Aucun',
+      'Fumeurs?': 'Non',
+      'Disponibilités et précisions': 'En semaine sur mon heure de dîner (midi à 13 h), c\'est l\'idéal.',
+      'Envoyée le': '9 déc. 2026, 21 h 30',
+    } : null,
     fields: {
       'Listing': listing.title,
       'Location': 'https://maps.google.com/?q=45.50,-75.64',
@@ -148,7 +165,8 @@ function renderEmails(listing) {
   const ctx = makeContext(captured);
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'Code.gs'), 'utf8'), ctx, { filename: 'Code.gs' });
 
-  const subscriber = { Email: 'you@example.com', Token: '00000000-0000-0000-0000-000000000000' };
+  const subscriber = { Email: 'you@example.com', Token: '00000000-0000-0000-0000-000000000000', Language: 'en' };
+  const subscriberFr = { ...subscriber, Language: 'fr' };
   const emails = [
     { key: 'alert', label: 'Unit available', send: () => ctx.sendListingEmail_(subscriber, listing) },
     {
@@ -163,6 +181,25 @@ function renderEmails(listing) {
       key: 'visit-confirm',
       label: 'Visit confirmation (to applicant)',
       send: () => ctx.sendVisitConfirmation_(sampleVisit(listing)),
+    },
+    // French: for people who use the website in French (their sign-up, share or visit request).
+    { key: 'alert-fr', label: 'FR · Unit available', send: () => ctx.sendListingEmail_(subscriberFr, listing) },
+    {
+      key: 'shared-fr',
+      label: 'FR · Shared by a friend',
+      send: () => ctx.sendShareEmail_('friend@example.com', subscriber.Token, listing, 'Marie Tremblay',
+        "J'ai vu ça et j'ai pensé à toi, c'est proche de ta job!", { lang: 'fr' }),
+    },
+    { key: 'welcome-fr', label: 'FR · Welcome (first sign-up)', send: () => ctx.sendWelcomeEmail_(subscriberFr) },
+    {
+      key: 'visit-fr',
+      label: 'FR · Visit request (to you, stays English)',
+      send: () => ctx.sendVisitOwnerEmail_(sampleVisit(listing, 'fr')),
+    },
+    {
+      key: 'visit-confirm-fr',
+      label: 'FR · Visit confirmation (to applicant)',
+      send: () => ctx.sendVisitConfirmation_(sampleVisit(listing, 'fr')),
     },
   ];
   return emails.map((e) => {

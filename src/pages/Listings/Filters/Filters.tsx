@@ -194,25 +194,25 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
       </div>
       <div style={{ display: "flex", gap: 10, paddingBottom: 8 }}>
         <div style={{ flex: 1 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>Min</Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>{t("filters.min")}</Typography>
           <TextField
             size="small"
             value={priceMinInput}
             onChange={(e) => setPriceMinInput(e.target.value)}
             onBlur={commitPriceInputs}
-            InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary">$/month</Typography> }}
+            InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary">{t("filters.perMonth")}</Typography> }}
             sx={rangeBoxSx(prices[0] !== PRICE_RANGE.MIN)}
             fullWidth
           />
         </div>
         <div style={{ flex: 1 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>Max</Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>{t("filters.max")}</Typography>
           <TextField
             size="small"
             value={priceMaxInput}
             onChange={(e) => setPriceMaxInput(e.target.value)}
             onBlur={commitPriceInputs}
-            InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary">$/month</Typography> }}
+            InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary">{t("filters.perMonth")}</Typography> }}
             sx={rangeBoxSx(prices[1] !== PRICE_RANGE.MAX)}
             fullWidth
           />
@@ -222,7 +222,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
       {/* ── SQUARE FOOTAGE ── */}
       {options.sqftMax > options.sqftMin && (
         <>
-          <Capitalized>Size (Square Feet)</Capitalized>
+          <Capitalized>{t("filters.size")}</Capitalized>
           <div style={{ padding: "16px 12px 4px" }}>
             <Slider
               value={sqft}
@@ -240,7 +240,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
           </div>
           <div style={{ display: "flex", gap: 10, paddingBottom: 8 }}>
             <div style={{ flex: 1 }}>
-              <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>Min</Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>{t("filters.min")}</Typography>
               <TextField
                 size="small"
                 value={sqftMinInput}
@@ -252,7 +252,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
               />
             </div>
             <div style={{ flex: 1 }}>
-              <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>Max</Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>{t("filters.max")}</Typography>
               <TextField
                 size="small"
                 value={sqftMaxInput}
@@ -270,7 +270,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
       {/* ── CITY / REGION ── */}
       {options.cities.length > 1 && (
         <>
-          <Capitalized>City / Region</Capitalized>
+          <Capitalized>{t("filters.city")}</Capitalized>
           <ButtonsContainer>
             {options.cities.map((city) => (
               <Button
@@ -295,7 +295,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
               unavailableChoice(
                 bedroom,
                 !options.bedroomsAvailable.includes(bedroom),
-                `No ${bedroom}-bedroom units available right now`
+                t("filters.noBedroom", { count: bedroom })
               ) || (
                 <Button
                   key={bedroom}
@@ -320,7 +320,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
               unavailableChoice(
                 bathroom,
                 !options.bathroomsAvailable.includes(bathroom),
-                `No units with ${bathroom} bathroom${bathroom > 1 ? "s" : ""} available right now`
+                t("filters.noBathroom", { count: bathroom })
               ) || (
                 <Button
                   key={bathroom}
@@ -348,7 +348,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
             onClick={onClose}
             sx={{ height: 48, fontSize: "1rem", padding: "10px 24px", boxSizing: "border-box", border: "1px solid transparent" }}
           >
-            Search
+            {t("filters.search")}
           </Button>
         )}
         <Button
@@ -358,17 +358,17 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
           onClick={resetToDefault}
           sx={{ height: 48, fontSize: "1rem", padding: "10px 24px", boxSizing: "border-box" }}
         >
-          Reset Filters
+          {t("filters.reset")}
         </Button>
 
         {/* For visitors who don't find the unit they're looking for. */}
         <Divider sx={{ mt: 1.5, mb: 0.5 }} />
         <Typography color="text.secondary" sx={{ textAlign: "center" }}>
-          Can't find what you're looking for?
+          {t("filters.cantFind")}
         </Typography>
         <GetNotifiedButton
           source="filters-panel"
-          label="Get notified of new units"
+          label={t("header.bell")}
           variant="text"
           size="large"
           sx={{ fontWeight: 700, alignSelf: "center" }}

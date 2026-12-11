@@ -55,7 +55,8 @@ export type AnalyticsEvent =
   | "Filters Changed"
   | "Map Unit Opened"
   | "Video Tour Opened"
-  | "Theme Changed";
+  | "Theme Changed"
+  | "Language Changed";
 
 export const track = (event: AnalyticsEvent, properties?: Record<string, unknown>) => {
   if (!started) return;

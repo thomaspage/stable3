@@ -1,7 +1,8 @@
 import { track } from "../../analytics";
 import { Hamburger, ThemeSelectorContainer } from "./ThemeSelector.styles";
-import { PaletteMode, Tooltip, useTheme } from "@mui/material";
+import { Button, PaletteMode, Tooltip, useTheme } from "@mui/material";
 import { DarkMode, LightMode } from "@mui/icons-material";
+import { useTranslation } from "react-i18next";
 
 /**
  * Theme selector component that toggles between light and dark modes
@@ -9,12 +10,16 @@ import { DarkMode, LightMode } from "@mui/icons-material";
  */
 const ThemeSelector = ({
   setMode,
+  labeled,
 }: {
   setMode: (mode: PaletteMode) => void;
+  /** The phone menu's version: a full-width row with its name ("Switch to dark mode"). */
+  labeled?: boolean;
 }) => {
   const {
     palette: { mode },
   } = useTheme();
+  const { t } = useTranslation();
 
   // Determine next mode and corresponding icon
   const newMode = mode === "light" 
@@ -30,15 +35,29 @@ const ThemeSelector = ({
     setMode(newMode.mode as PaletteMode);
   };
 
+  if (labeled) {
+    return (
+      <Button
+        fullWidth
+        color="inherit"
+        onClick={toggleTheme}
+        startIcon={<newMode.icon />}
+        sx={{ justifyContent: "flex-start", minHeight: 48, px: 1.5, fontSize: "1rem", textTransform: "none", fontWeight: 500 }}
+      >
+        {newMode.mode === "dark" ? t("theme.toDark") : t("theme.toLight")}
+      </Button>
+    );
+  }
+
   return (
     <ThemeSelectorContainer>
       {/* Hover label names the mode the button switches to. */}
-      <Tooltip title={newMode.mode === "dark" ? "Dark" : "Light"}>
+      <Tooltip title={newMode.mode === "dark" ? t("theme.dark") : t("theme.light")}>
         <Hamburger
           size="large"
           color="inherit"
           onClick={toggleTheme}
-          aria-label={newMode.mode === "dark" ? "Switch to dark mode" : "Switch to light mode"}
+          aria-label={newMode.mode === "dark" ? t("theme.toDark") : t("theme.toLight")}
         >
           <newMode.icon fontSize="large" />
         </Hamburger>

@@ -16,7 +16,7 @@
 
       Emails (only while `npm start` runs, never online): the Get Notified emails built from
       backend/get-notified/Code.gs by the dev server (src/setupProxy.js). Open straight to them
-      with ?source=emails (optional: &email=welcome, &listing=<Contentful id>).
+      with ?source=emails (optional: &email=welcome, &listing=<Contentful id>). &lang=fr|en: the language of the site and the emails.
     -->
     <style>
       :root { --orange: #d4842f; --bg: #f3f3f3; --text: #333; --muted: #888; --bezel: #222; }
@@ -73,6 +73,10 @@
           <button type="button" data-s="site">Real site</button>
           <button type="button" data-s="emails" hidden>Emails</button>
         </div>
+        <div class="group" id="lang" title="Language of the real site and the emails">
+          <button type="button" data-l="fr">Français</button>
+          <button type="button" data-l="en" class="on">English</button>
+        </div>
         <div class="group" id="theme">
           <button type="button" data-t="light" class="on">Light</button>
           <button type="button" data-t="dark">Dark</button>
@@ -119,7 +123,9 @@
       var TEST_MODE_KEY = "stabl3:testMode";
       var savedMode = localStorage.getItem(TEST_MODE_KEY);
       var state = {
-        device: "phones", source: "loader", theme: "light", mirror: "on", email: params.get("email") || "alert",
+        device: "phones", source: "loader", theme: "light", mirror: "on", email: (params.get("email") || "alert").replace(/-fr$/, ""),
+        // Language of the real site and the emails: ?lang=, else the site's own choice in this browser.
+        lang: (params.get("lang") || localStorage.getItem("stabl3:lang")) === "fr" ? "fr" : "en",
         units: savedMode === "some" || savedMode === "all" || savedMode === "none" ? savedMode : "real",
       };
       var mail = null; // the email list from the dev server (subjects, senders, plain text)
@@ -137,13 +143,14 @@
             if (state.units === "real") localStorage.removeItem(TEST_MODE_KEY);
             else localStorage.setItem(TEST_MODE_KEY, state.units);
           }
-          if (key === "source" || key === "email") showMailInfo();
+          if (key === "source" || key === "email" || key === "lang") showMailInfo();
           if (key !== "mirror") render();
         });
       }
       pick("devices", "data-d", "device");
       pick("source", "data-s", "source");
       pick("theme", "data-t", "theme");
+      pick("lang", "data-l", "lang");
       pick("mirror", "data-m", "mirror");
       pick("email", "data-e", "email");
       pick("units", "data-u", "units");
@@ -182,7 +189,7 @@
             } catch (e) {}
           });
           var listing = params.get("listing");
-          iframe.src = "/__emails/" + encodeURIComponent(state.email) + ".html?theme=" + state.theme +
+          iframe.src = "/__emails/" + encodeURIComponent(emailKey()) + ".html?theme=" + state.theme +
             (listing ? "&listing=" + encodeURIComponent(listing) : "") + "&t=" + Date.now();
         } else if (state.source === "site") {
           // The real site remembers light/dark in localStorage ("mode"), shared with these frames.
@@ -193,7 +200,7 @@
               attachMirror(iframe);
             } catch (e) {}
           });
-          iframe.src = "/listings?replay=" + Date.now();
+          iframe.src = "/listings?lang=" + state.lang + "&replay=" + Date.now();
         } else {
           iframe.srcdoc = loaderPage();
         }
@@ -284,6 +291,11 @@
         var mirrorButtons = document.querySelectorAll("#mirror button");
         Array.prototype.forEach.call(mirrorButtons, function (b) { b.disabled = state.source === "loader" || keys.length < 2; });
         document.getElementById("replay").textContent = state.source === "loader" ? "Replay" : "Reload";
+        // The loading screen has no words: no language to pick.
+        Array.prototype.forEach.call(document.querySelectorAll("#lang button"), function (b) {
+          b.disabled = state.source === "loader";
+          b.classList.toggle("on", b.getAttribute("data-l") === state.lang);
+        });
         // Unit scenarios: only for the website, and only under npm start (test mode is off online).
         document.getElementById("unitbar").hidden = !(state.source === "site" && devServer);
         Array.prototype.forEach.call(document.querySelectorAll("#units button"), function (b) {
@@ -292,6 +304,12 @@
       }
 
       // ---------------------------------------------------------------- emails
+
+      // The email shown: the picked one, in French when the language switch says so (and it has a French version).
+      function emailKey() {
+        var fr = state.email + "-fr";
+        return state.lang === "fr" && mail && mail.emails.some(function (e) { return e.key === fr; }) ? fr : state.email;
+      }
 
       var escText = function (s) {
         return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -304,7 +322,7 @@
         var info = document.getElementById("mailinfo");
         info.hidden = !on;
         if (!on) return;
-        var e = mail.emails.filter(function (x) { return x.key === state.email; })[0] || mail.emails[0];
+        var e = mail.emails.filter(function (x) { return x.key === emailKey(); })[0] || mail.emails[0];
         info.innerHTML =
           "In the inbox: <b>" + escText(e.name) + "</b> · <b>" + escText(e.subject) + "</b>" +
           (e.preheader ? " — " + escText(e.preheader) : "") +
@@ -329,8 +347,10 @@
             mail = list;
             devServer = true;
             document.getElementById("unitbar").hidden = state.source !== "site";
-            if (!list.emails.some(function (e) { return e.key === state.email; })) state.email = list.emails[0].key;
-            document.getElementById("email").innerHTML = list.emails.map(function (e) {
+            // One button per email; the language switch picks its French version (key ending in -fr).
+            var base = list.emails.filter(function (e) { return !/-fr$/.test(e.key); });
+            if (!base.some(function (e) { return e.key === state.email; })) state.email = base[0].key;
+            document.getElementById("email").innerHTML = base.map(function (e) {
               return '<button type="button" data-e="' + escText(e.key) + '"' + (e.key === state.email ? ' class="on"' : "") + ">" + escText(e.label) + "</button>";
             }).join("");
             document.querySelector('#source [data-s="emails"]').hidden = false;

@@ -4,6 +4,7 @@ import { Box, Button, Chip, Container, Dialog, Link as MuiLink, PaletteMode, Pap
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import { Link } from "react-router-dom";
 import ThemeSelector from "components/ThemeSelector";
+import LanguageSwitch from "components/LanguageSwitch";
 import { POPUPS } from "./popupPreviews";
 import { clearBookingDrafts } from "../pages/Booking/bookingDraft";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -124,7 +125,11 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             Only on your computer (<code>npm start</code>). Never part of the live site. Contentful is never changed.
           </Typography>
         </Box>
-        <ThemeSelector setMode={setMode} />
+        {/* Language of the pop-up previews below and of the pages opened from here. */}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <LanguageSwitch place="menu" />
+          <ThemeSelector setMode={setMode} />
+        </Box>
       </Box>
 
       <Section title="1. Pick a scenario">

@@ -43,6 +43,7 @@ import { gql, useQuery } from "@apollo/client";
 import { EXTERNAL_URLS } from "../../constants";
 import VisitSentDialog from "./VisitSentDialog";
 import { DRAFT_PREFIX, loadBookingDraft } from "./bookingDraft";
+import i18n from "../../i18n";
 import { useGeocodedLocation, useReverseGeocodedAddress } from "../../geocode";
 import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
@@ -112,13 +113,12 @@ function migrateLeaseHolder(lh: Partial<LeaseHolder>): LeaseHolder {
   return merged;
 }
 
-const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 const LISTING_QUERY = gql`
   query BookingListing($id: String!, $locale: String) {
     listing(id: $id, locale: $locale) {
       sys { id }
-      title
+      title(locale: "en") # the address: the same in every language
       price
       bedrooms
       bathrooms
@@ -151,13 +151,13 @@ const DateStepper = ({
     </Typography>
     <Box sx={{ display: "flex", alignItems: "center" }}>
       {/* aria-label: what screen readers say for these arrow-only buttons. */}
-      <IconButton size="small" onClick={onDecrement} aria-label={`Previous ${label.toLowerCase()}`} sx={{ p: { xs: 0, sm: 0.5 } }}>
+      <IconButton size="small" onClick={onDecrement} aria-label={i18n.t("booking.previous", { what: label.toLowerCase() })} sx={{ p: { xs: 0, sm: 0.5 } }}>
         <KeyboardArrowLeft fontSize="small" />
       </IconButton>
       <Typography sx={{ minWidth: { xs: 56, sm: 90 }, textAlign: "center", color: "primary.main", fontSize: { xs: "0.9rem", sm: "1rem" } }}>
         {display}
       </Typography>
-      <IconButton size="small" onClick={onIncrement} aria-label={`Next ${label.toLowerCase()}`} sx={{ p: { xs: 0, sm: 0.5 } }}>
+      <IconButton size="small" onClick={onIncrement} aria-label={i18n.t("booking.next", { what: label.toLowerCase() })} sx={{ p: { xs: 0, sm: 0.5 } }}>
         <KeyboardArrowRight fontSize="small" />
       </IconButton>
     </Box>
@@ -199,8 +199,8 @@ const CountChip = ({
       icon={single && on ? <CheckIcon /> : undefined}
       avatar={on && !single ? <Avatar>{count}</Avatar> : undefined}
       onDelete={on ? onRemove : undefined}
-      deleteIcon={<RemoveCircleIcon titleAccess={`One less: ${label}`} />}
-      aria-label={on ? `${label}: ${count}` : `Add ${label}`}
+      deleteIcon={<RemoveCircleIcon titleAccess={i18n.t("booking.oneLess", { label })} />}
+      aria-label={on ? `${label}: ${count}` : i18n.t("booking.add", { label })}
       sx={CHIP_SX}
     />
   );
@@ -222,7 +222,7 @@ const YesNoChips = ({
       return (
         <Chip
           key={v}
-          label={v === "yes" ? "Yes" : "No"}
+          label={v === "yes" ? i18n.t("booking.yes") : i18n.t("booking.no")}
           clickable
           color="primary"
           variant={on ? "filled" : "outlined"}
@@ -239,6 +239,16 @@ const YesNoChips = ({
 
 const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const { t, i18n: { language } } = useTranslation();
+  // What the visitor sees for each stored value (the form keeps the English values, so a
+  // draft survives switching languages; src/locale → booking.*Names).
+  const occupantNames = t("booking.occupantNames", { returnObjects: true }) as Record<string, string>;
+  const occupationNames = t("booking.occupationNames", { returnObjects: true }) as Record<string, string>;
+  const incomeNames = t("booking.incomeNames", { returnObjects: true }) as Record<string, string>;
+  // "February" / "Février" (the month stepper)
+  const monthName = (m: number) => {
+    const name = new Date(2000, m - 1, 1).toLocaleDateString(language === "fr" ? "fr-CA" : "en-CA", { month: "long" });
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  };
   const { id } = useParams();
   const theme = useTheme();
 
@@ -409,24 +419,24 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const validate = (): SectionErrors => {
     const errors: SectionErrors = {};
 
-    if (!isValidEmail(email)) errors.email = "Please enter a valid e-mail address.";
+    if (!isValidEmail(email)) errors.email = t("common.invalidEmail");
 
     if (totalOccupants < 1) {
-      errors.occupants = "Please add at least one occupant.";
+      errors.occupants = t("booking.err.occupants");
     } else if ((occupantCounts["Other"] || 0) > 0 && !occupantOtherText.trim()) {
-      errors.occupants = "Please describe the occupant(s) listed as \"Other\".";
+      errors.occupants = t("booking.err.occupantsOther");
     }
 
     if (!allDateSet) {
-      errors.moveIn = "Please choose a move-in date: use the arrows to set the day, month and year.";
+      errors.moveIn = t("booking.err.moveIn");
     } else {
       // "Today" is fine whatever the time of day.
       const selectedDate = new Date(dateYear!, dateMonth! - 1, dateDay!);
       const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-      if (selectedDate < todayMidnight) errors.moveIn = "The requested move-in date must be today or later.";
+      if (selectedDate < todayMidnight) errors.moveIn = t("booking.err.moveInPast");
     }
 
-    if (!reasonForMove.trim()) errors.reason = "Please enter a reason for the move.";
+    if (!reasonForMove.trim()) errors.reason = t("booking.err.reason");
 
     // At least one lease-holder must be fully filled (name + occupation). Any other
     // row the user started must also be complete. Yearly income stays optional.
@@ -439,21 +449,21 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         (lh.role !== "co-signer" || lh.linkWithApplicant.trim())
     );
     if (completeLeaseHolders.length < 1) {
-      errors.leaseHolders = "Please fill in at least one lease holder: name and occupation.";
+      errors.leaseHolders = t("booking.err.leaseHolders");
     } else if (startedLeaseHolders.length > completeLeaseHolders.length) {
-      errors.leaseHolders = "Each lease holder needs a name and an occupation (describe it if you picked \"Other\"; co-signers also need their link with you).";
+      errors.leaseHolders = t("booking.err.leaseHoldersEach");
     }
 
     const totalAnimals = dogCount + catCount + otherAnimalCount;
     if (!hasAnimals) {
-      errors.animals = "Please answer whether any animals will live in with the occupants.";
+      errors.animals = t("booking.err.animals");
     } else if (hasAnimals === "yes" && totalAnimals === 0) {
-      errors.animals = "You answered \"Yes\": please add at least one dog, cat or other animal.";
+      errors.animals = t("booking.err.animalsYes");
     } else if (otherAnimalCount > 0 && !otherAnimalText.trim()) {
-      errors.animals = "Please describe the other animals.";
+      errors.animals = t("booking.err.animalsOther");
     }
 
-    if (!smokerAny) errors.smokers = "Please answer whether any of the occupants are smokers.";
+    if (!smokerAny) errors.smokers = t("booking.err.smokers");
 
     return errors;
   };
@@ -481,7 +491,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       setEmailTouched(true);
       showSnack("error", missing.length === 1
         ? found[missing[0]]!
-        : `Please complete the ${missing.length} sections marked in red.`);
+        : t("booking.err.many", { count: missing.length }));
       document.getElementById(`booking-${missing[0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
@@ -496,69 +506,75 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       ? `https://maps.google.com/?q=${encodeURIComponent(listingAddress)}`
       : "";
 
-    const locale = language === "fr" ? "fr-CA" : "en-CA";
-    const moveDateObj = new Date(dateYear!, dateMonth! - 1, dateDay!);
-    const humanMoveDate = moveDateObj.toLocaleDateString(locale, {
-      weekday: "long", year: "numeric", month: "long", day: "numeric",
-    });
-    const humanSubmittedAt = new Date().toLocaleString(locale, {
-      dateStyle: "medium", timeStyle: "short",
-    });
-
-    // Only include occupant types that have a count; tack on the "Other"
-    // description inline so there's no orphan field in the email.
-    const occupantLines = Object.entries(occupantCounts)
-      .filter(([, v]) => v > 0)
-      .map(([k, v]) => {
-        if (k === "Other" && occupantOtherText.trim()) {
-          return `  - ${k}: ${v} (${occupantOtherText.trim()})`;
-        }
-        return `  - ${k}: ${v}`;
+    // The answers as "label: answer", in one language (src/locale → visitFields and the
+    // booking.*Names lists): English for you (your email, the Visit Requests tab, Formbold and
+    // the email-app backup), the visitor's language for their own confirmation email.
+    const buildFields = (lng: "en" | "fr"): Record<string, string | number> => {
+      const tl = i18n.getFixedT(lng);
+      const L = (key: string) => tl(`visitFields.${key}`);
+      const names = (key: string) => tl(key, { returnObjects: true }) as Record<string, string>;
+      const occupantNames = names("booking.occupantNames");
+      const occupationNames = names("booking.occupationNames");
+      const incomeNames = names("booking.incomeNames");
+      const locale = lng === "fr" ? "fr-CA" : "en-CA";
+      const moveIn = new Date(dateYear!, dateMonth! - 1, dateDay!).toLocaleDateString(locale, {
+        weekday: "long", year: "numeric", month: "long", day: "numeric",
       });
-    const occupantsBreakdown = occupantLines.length ? occupantLines.join("\n") : "  (none)";
+      const submittedAt = new Date().toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
-    // Animals: only list kinds that are present, show "None" if zero total.
-    const animalLines = [
-      dogCount > 0 ? `  - Dogs: ${dogCount}` : null,
-      catCount > 0 ? `  - Cats: ${catCount}` : null,
-      otherAnimalCount > 0
-        ? `  - Other: ${otherAnimalCount}${otherAnimalText.trim() ? ` (${otherAnimalText.trim()})` : ""}`
-        : null,
-    ].filter(Boolean);
-    const animalsBreakdown = animalLines.length ? animalLines.join("\n") : "None";
+      // Only occupant types that have a count; the "Other" description goes on its line.
+      const occupantLines = Object.entries(occupantCounts)
+        .filter(([, v]) => v > 0)
+        .map(([k, v]) => {
+          const name = occupantNames[k] ?? k;
+          return k === "Other" && occupantOtherText.trim() ? `  - ${name}: ${v} (${occupantOtherText.trim()})` : `  - ${name}: ${v}`;
+        });
 
-    // Only include lease-holders the applicant actually filled in. Income is optional.
-    const leaseHoldersText = leaseHolders
-      .filter(lh => lh.name.trim() || lh.occupation)
-      .map((lh, i) => {
-        const role = lh.role === "co-signer" ? "Co-signer" : "Tenant";
-        const parts = [`  ${i + 1}. ${role}: ${lh.name.trim() || "(unnamed)"}`];
-        if (lh.role === "co-signer" && lh.linkWithApplicant.trim()) {
-          parts.push(`     Link with applicant: ${lh.linkWithApplicant.trim()}`);
-        }
-        const occupation = lh.occupation === "Other" ? `Other (${lh.occupationOther.trim()})` : lh.occupation;
-        parts.push(`     Occupation: ${occupation || "—"}`);
-        if (lh.yearlyIncome) {
-          parts.push(`     Yearly income: ${lh.yearlyIncome}`);
-        }
-        return parts.join("\n");
-      })
-      .join("\n\n");
+      // Animals: only the kinds that are present.
+      const animalLines = [
+        dogCount > 0 ? `  - ${L("dogs")}: ${dogCount}` : null,
+        catCount > 0 ? `  - ${L("cats")}: ${catCount}` : null,
+        otherAnimalCount > 0
+          ? `  - ${L("otherAnimals")}: ${otherAnimalCount}${otherAnimalText.trim() ? ` (${otherAnimalText.trim()})` : ""}`
+          : null,
+      ].filter(Boolean);
 
-    const payload = {
-      "Listing":               listingTitle,
-      "Location":              locationLink || "(no map link available)",
-      "Applicant Email":       email,
-      "Requested Move-In":     humanMoveDate,
-      "Reason for the Move":   reasonForMove.trim(),
-      "Total Occupants":       totalOccupants,
-      "Occupants":             "\n" + occupantsBreakdown,
-      "Lease Holders":         "\n" + leaseHoldersText,
-      "Animals":               animalLines.length ? "\n" + animalsBreakdown : "None",
-      "Any Smokers?":          smokerAny === "yes" ? "Yes" : "No",
-      "Availability & Notes":  additional.trim() || "(none)",
-      "Submitted At":          humanSubmittedAt,
+      // Only lease holders the applicant filled in. Income is optional.
+      const leaseHoldersText = leaseHolders
+        .filter(lh => lh.name.trim() || lh.occupation)
+        .map((lh, i) => {
+          const role = lh.role === "co-signer" ? L("coSigner") : L("tenant");
+          const parts = [`  ${i + 1}. ${role}: ${lh.name.trim() || L("unnamed")}`];
+          if (lh.role === "co-signer" && lh.linkWithApplicant.trim()) {
+            parts.push(`     ${L("link")}: ${lh.linkWithApplicant.trim()}`);
+          }
+          const occupation = lh.occupation === "Other"
+            ? `${occupationNames.Other ?? "Other"} (${lh.occupationOther.trim()})`
+            : occupationNames[lh.occupation] ?? lh.occupation;
+          parts.push(`     ${L("occupation")}: ${occupation || "—"}`);
+          if (lh.yearlyIncome) parts.push(`     ${L("income")}: ${incomeNames[lh.yearlyIncome] ?? lh.yearlyIncome}`);
+          return parts.join("\n");
+        })
+        .join("\n\n");
+
+      return {
+        [L("listing")]: listingTitle,
+        [L("location")]: locationLink || L("noMap"),
+        [L("email")]: email,
+        [L("moveIn")]: moveIn,
+        [L("reason")]: reasonForMove.trim(),
+        [L("totalOccupants")]: totalOccupants,
+        [L("occupants")]: "\n" + (occupantLines.length ? occupantLines.join("\n") : `  ${L("none")}`),
+        [L("leaseHolders")]: "\n" + leaseHoldersText,
+        [L("animals")]: animalLines.length ? "\n" + animalLines.join("\n") : L("noAnimals"),
+        [L("smokers")]: smokerAny === "yes" ? L("yes") : L("no"),
+        [L("notes")]: additional.trim() || L("none"),
+        [L("submittedAt")]: submittedAt,
+      };
     };
+    const visitorLanguage: "en" | "fr" = language === "fr" ? "fr" : "en";
+    const payload = buildFields("en");
+    const visitorFields = visitorLanguage === "en" ? payload : buildFields(visitorLanguage);
 
     // Where the request goes, in order:
     //   1. our backend (Apps Script): saved in the "Visit Requests" tab, emailed to STABL3
@@ -589,8 +605,9 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             leaseHolders.find((lh) => lh.name.trim())
           )?.name.trim(),
           moveIn: `${dateYear}-${String(dateMonth).padStart(2, "0")}-${String(dateDay).padStart(2, "0")}`,
-          language,
-          fields: payload,
+          language: visitorLanguage,
+          fields: payload, // English: your email and the Visit Requests tab
+          visitorFields, // the visitor's language: their confirmation email
           website,
         }),
       });
@@ -644,7 +661,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         error: errMsg(backendError),
         formbold_error: errMsg(formboldError),
       });
-      showSnack("warning", "Submission failed — opening your email client instead.");
+      showSnack("warning", t("booking.failedFallback"));
       const body = Object.entries(payload).map(([k, v]) => `${k}: ${v}`).join("\n\n");
       window.location.href = `${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     };
@@ -698,13 +715,13 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           startIcon={<NavigateBefore sx={{ fontSize: { xs: 24, sm: 28 } }} />}
           sx={{ fontSize: { xs: "0.875rem", sm: "1rem" }, textTransform: "none", ml: "-12px" }}
         >
-          Back to Listing
+          {t("booking.back")}
         </Button>
       </Box>
 
       {/* The page's main heading (h1); looks the same as before. */}
       <Typography variant="h4" component="h1" sx={{ m: "0 0 16px", textAlign: "center" }}>
-        Submit a Visit Request
+        {t("booking.heading")}
       </Typography>
 
       {/* Confirmation card — left: carousel, right: details + map link */}
@@ -799,7 +816,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     href={googleMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title="Open in Google Maps"
+                    title={t("booking.openMaps")}
                     sx={{ position: "absolute", inset: 0, display: "block", zIndex: 10, cursor: "pointer" }}
                   />
                 )}
@@ -838,28 +855,28 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
         <FormRow id="booking-email">
           <Typography style={questionStyle("email")}>
-            1. <span style={{ textDecoration: "underline" }}>E-mail</span>{" "}
+            1. <span style={{ textDecoration: "underline" }}>{t("booking.q1")}</span>{" "}
             <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
-              (We will e-mail you to schedule a visit quickly after receiving this short form)
+              {t("booking.q1Sub")}
             </span>
           </Typography>
           <TextField
             required
             type="email"
-            placeholder="you@example.com"
+            placeholder={t("booking.emailPlaceholder")}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             onBlur={() => setEmailTouched(true)}
             error={emailInvalid}
-            helperText={emailInvalid ? "Please enter a valid e-mail address." : undefined}
+            helperText={emailInvalid ? t("common.invalidEmail") : undefined}
           />
         </FormRow>
 
         <FormRow id="booking-occupants">
           <Typography style={questionStyle("occupants")}>
-            2. <span style={{ textDecoration: "underline" }}>Select all occupants and their relationships</span>{" "}
+            2. <span style={{ textDecoration: "underline" }}>{t("booking.q2")}</span>{" "}
             <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
-              (People who will be <u>living</u> in the premises, co-signers will be added later)
+              {t("booking.q2SubBefore")}<u>{t("booking.q2SubLiving")}</u>{t("booking.q2SubAfter")}
             </span>
           </Typography>
           {(() => {
@@ -877,7 +894,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             const occupantChip = (type: string) => (
               <CountChip
                 key={type}
-                label={type}
+                label={occupantNames[type] ?? type}
                 count={occupantCounts[type] || 0}
                 onAdd={() => addOne(type)}
                 onRemove={() => removeOne(type)}
@@ -890,7 +907,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 <Box sx={CHIP_ROW_SX}>
                   {MAIN_OCCUPANTS.map(occupantChip)}
                   <Chip
-                    label="Family member"
+                    label={t("booking.familyMember")}
                     clickable
                     color="primary"
                     variant={familyTotal > 0 ? "filled" : "outlined"}
@@ -899,7 +916,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     onDelete={() => setFamilyOpen(o => !o)}
                     deleteIcon={familyOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
                     aria-expanded={familyOpen}
-                    aria-label={`Family member${familyTotal ? `: ${familyTotal}` : ""}, ${familyOpen ? "hide" : "show"} choices`}
+                    aria-label={`${t("booking.familyMember")}${familyTotal ? `: ${familyTotal}` : ""}, ${familyOpen ? t("booking.hideChoices") : t("booking.showChoices")}`}
                     sx={CHIP_SX}
                   />
                 </Box>
@@ -914,15 +931,15 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 <Typography sx={{ fontSize: "0.85rem", color: "text.secondary" }}>
                   {totalOccupants > 0 && (
                     <Box component="span" sx={{ color: "primary.main", fontWeight: 600 }}>
-                      {totalOccupants} occupant{totalOccupants > 1 ? "s" : ""}.{" "}
+                      {t("booking.occupantCount", { count: totalOccupants })}{" "}
                     </Box>
                   )}
-                  Tap a label to add a person, tap again to add another, − to remove one.
+                  {t("booking.occupantHint")}
                 </Typography>
                 {(occupantCounts["Other"] || 0) > 0 && (
                   <TextField
                     fullWidth
-                    placeholder="Describe other occupants"
+                    placeholder={t("booking.describeOccupants")}
                     value={occupantOtherText}
                     onChange={(e) => setOccupantOtherText(e.target.value)}
                     error={!!errors.occupants && !occupantOtherText.trim()}
@@ -937,24 +954,25 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         {/* Date picker with left/right arrow steppers */}
         <FormRow id="booking-moveIn">
           <Typography style={questionStyle("moveIn")}>
-            3. <span style={{ textDecoration: "underline" }}>Requested moving date</span>{" "}
-            <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>(Earliest move-in date possible)</span>
+            3. <span style={{ textDecoration: "underline" }}>{t("booking.q3")}</span>{" "}
+            {/* No subtitle in French: the question says it all. */}
+            {t("booking.q3Sub") && <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>{t("booking.q3Sub")}</span>}
           </Typography>
           <Box sx={{ display: "flex", gap: { xs: 0.5, sm: 3 }, alignItems: "center", flexWrap: "nowrap", justifyContent: { xs: "space-between", sm: "flex-start" } }}>
             <DateStepper
-              label="Day"
+              label={t("booking.day")}
               display={dateDay !== null ? String(dateDay) : "—"}
               onDecrement={() => setDateDay(d => d === null ? today.getDate() : d <= 1 ? maxDay : d - 1)}
               onIncrement={() => setDateDay(d => d === null ? today.getDate() : d >= maxDay ? 1 : d + 1)}
             />
             <DateStepper
-              label="Month"
-              display={dateMonth !== null ? MONTHS_FULL[dateMonth - 1] : "—"}
+              label={t("booking.month")}
+              display={dateMonth !== null ? monthName(dateMonth) : "—"}
               onDecrement={() => setDateMonth(m => m === null ? today.getMonth() + 1 : m <= 1 ? 12 : m - 1)}
               onIncrement={() => setDateMonth(m => m === null ? today.getMonth() + 1 : m >= 12 ? 1 : m + 1)}
             />
             <DateStepper
-              label="Year"
+              label={t("booking.year")}
               display={dateYear !== null ? String(dateYear) : "—"}
               onDecrement={() => setDateYear(y => y === null ? today.getFullYear() : Math.max(today.getFullYear(), y - 1))}
               onIncrement={() => setDateYear(y => y === null ? today.getFullYear() : y + 1)}
@@ -964,7 +982,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         </FormRow>
 
         <FormRow id="booking-reason">
-          <Typography style={questionStyle("reason")}>4. <span style={{ textDecoration: "underline" }}>What is the reason for the move?</span></Typography>
+          <Typography style={questionStyle("reason")}>4. <span style={{ textDecoration: "underline" }}>{t("booking.q4")}</span></Typography>
           <TextField value={reasonForMove} onChange={(e) => setReasonForMove(e.target.value)} multiline rows={2} error={!!errors.reason} />
           {errorNote("reason")}
         </FormRow>
@@ -972,9 +990,9 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         {/* Lease-holders: role dropdown first, then name / occupation / income on one line */}
         <FormRow id="booking-leaseHolders">
           <Typography style={questionStyle("leaseHolders")}>
-            5. <span style={{ textDecoration: "underline" }}>Who will sign the lease?</span>{" "}
+            5. <span style={{ textDecoration: "underline" }}>{t("booking.q5")}</span>{" "}
             <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
-              (List all signing tenants and co-signers, if any)
+              {t("booking.q5Sub")}
             </span>
           </Typography>
           {(() => {
@@ -983,7 +1001,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             const counts: Record<string, number> = { tenant: 0, "co-signer": 0 };
             return leaseHolders.map((lh, index) => {
               counts[lh.role] = (counts[lh.role] || 0) + 1;
-              const roleLabel = lh.role === "tenant" ? "Tenant" : "Co-signer";
+              const roleLabel = lh.role === "tenant" ? t("booking.tenant") : t("booking.coSigner");
               const numberedLabel = `${roleLabel} ${counts[lh.role]}`;
               return (
             <Box key={index} sx={ANSWER_STACK_SX}>
@@ -998,13 +1016,13 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                   onChange={(e) => updateLeaseHolder(index, "role", e.target.value)}
                   sx={{ minWidth: 120 }}
                 >
-                  <MenuItem value="tenant">Tenant</MenuItem>
-                  <MenuItem value="co-signer">Co-signer</MenuItem>
+                  <MenuItem value="tenant">{t("booking.tenant")}</MenuItem>
+                  <MenuItem value="co-signer">{t("booking.coSigner")}</MenuItem>
                 </Select>
 
                 <TextField
                   size="small"
-                  placeholder="Full name"
+                  placeholder={t("booking.fullName")}
                   value={lh.name}
                   onChange={(e) => updateLeaseHolder(index, "name", e.target.value)}
                   sx={{ flex: 2, minWidth: 110 }}
@@ -1014,29 +1032,29 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                   displayEmpty
                   value={lh.occupation}
                   onChange={(e) => updateLeaseHolder(index, "occupation", e.target.value)}
-                  renderValue={(v) => v || <span style={{ opacity: 0.65 }}>Occupation</span>}
-                  inputProps={{ "aria-label": `${numberedLabel} occupation` }}
+                  renderValue={(v) => (v ? occupationNames[v] ?? v : <span style={{ opacity: 0.65 }}>{t("booking.occupation")}</span>)}
+                  inputProps={{ "aria-label": `${numberedLabel} ${t("booking.occupation").toLowerCase()}` }}
                   sx={{ flex: 2, minWidth: 170 }}
                 >
-                  {OCCUPATIONS.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}
+                  {OCCUPATIONS.map((o) => <MenuItem key={o} value={o}>{occupationNames[o] ?? o}</MenuItem>)}
                 </Select>
                 <Select
                   size="small"
                   displayEmpty
                   value={lh.yearlyIncome}
                   onChange={(e) => updateLeaseHolder(index, "yearlyIncome", e.target.value)}
-                  renderValue={(v) => v || <span style={{ opacity: 0.65 }}>Yearly income</span>}
-                  inputProps={{ "aria-label": `${numberedLabel} yearly income` }}
+                  renderValue={(v) => (v ? incomeNames[v] ?? v : <span style={{ opacity: 0.65 }}>{t("booking.income")}</span>)}
+                  inputProps={{ "aria-label": `${numberedLabel} ${t("booking.income").toLowerCase()}` }}
                   sx={{ flex: 2, minWidth: 170 }}
                 >
-                  {lh.yearlyIncome && <MenuItem value=""><em>Not specified</em></MenuItem>}
-                  {INCOME_RANGES.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
+                  {lh.yearlyIncome && <MenuItem value=""><em>{t("booking.notSpecified")}</em></MenuItem>}
+                  {INCOME_RANGES.map((r) => <MenuItem key={r} value={r}>{incomeNames[r] ?? r}</MenuItem>)}
                 </Select>
                 {/* Only show remove on entries beyond the first two */}
                 {index >= 2 && (
                   <IconButton
                     size="small"
-                    aria-label="Remove this lease holder"
+                    aria-label={t("booking.removeHolder")}
                     onClick={() => setLeaseHolders(prev => prev.filter((_, i) => i !== index))}
                     sx={{ color: "text.secondary", flexShrink: 0 }}
                   >
@@ -1050,7 +1068,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 <TextField
                   size="small"
                   fullWidth
-                  placeholder="Describe the occupation"
+                  placeholder={t("booking.describeOccupation")}
                   value={lh.occupationOther}
                   onChange={(e) => updateLeaseHolder(index, "occupationOther", e.target.value)}
                 />
@@ -1061,7 +1079,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 <TextField
                   size="small"
                   fullWidth
-                  placeholder="Link with applicant (parent, friend, relative, etc.)"
+                  placeholder={t("booking.link")}
                   value={lh.linkWithApplicant}
                   onChange={(e) => updateLeaseHolder(index, "linkWithApplicant", e.target.value)}
                 />
@@ -1075,20 +1093,20 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             onClick={() => setLeaseHolders(prev => [...prev, { ...EMPTY_LEASE_HOLDER }])}
             sx={{ textTransform: "none", alignSelf: "flex-start" }}
           >
-            Add Tenant or Co-signer
+            {t("booking.addHolder")}
           </Button>
           {errorNote("leaseHolders")}
         </FormRow>
 
         <FormRow id="booking-animals">
           <Typography style={questionStyle("animals")}>
-            6. <span style={{ textDecoration: "underline" }}>Will any animals live in with the occupants?</span>{" "}
+            6. <span style={{ textDecoration: "underline" }}>{t("booking.q6")}</span>{" "}
             <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
-              (Add ALL animals that would live in the unit)
+              {t("booking.q6Sub")}
             </span>
           </Typography>
           <YesNoChips
-            label="Animals"
+            label={t("booking.q6")}
             value={hasAnimals}
             onChange={(v) => {
               setHasAnimals(v);
@@ -1104,16 +1122,16 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           {hasAnimals === "yes" && (
             <>
               <Box sx={CHIP_ROW_SX}>
-                <CountChip label="Dog" count={dogCount} onAdd={() => setDogCount(n => n + 1)} onRemove={() => setDogCount(n => Math.max(0, n - 1))} />
-                <CountChip label="Cat" count={catCount} onAdd={() => setCatCount(n => n + 1)} onRemove={() => setCatCount(n => Math.max(0, n - 1))} />
-                <CountChip label="Other" count={otherAnimalCount} onAdd={() => setOtherAnimalCount(n => n + 1)} onRemove={() => setOtherAnimalCount(n => Math.max(0, n - 1))} />
+                <CountChip label={t("booking.dog")} count={dogCount} onAdd={() => setDogCount(n => n + 1)} onRemove={() => setDogCount(n => Math.max(0, n - 1))} />
+                <CountChip label={t("booking.cat")} count={catCount} onAdd={() => setCatCount(n => n + 1)} onRemove={() => setCatCount(n => Math.max(0, n - 1))} />
+                <CountChip label={t("booking.otherAnimal")} count={otherAnimalCount} onAdd={() => setOtherAnimalCount(n => n + 1)} onRemove={() => setOtherAnimalCount(n => Math.max(0, n - 1))} />
               </Box>
               <Typography sx={{ fontSize: "0.85rem", color: "text.secondary" }}>
-                Tap a label to add an animal, tap again to add another, − to remove one.
+                {t("booking.animalHint")}
               </Typography>
               {otherAnimalCount > 0 && (
                 <TextField
-                  placeholder="Describe other animals"
+                  placeholder={t("booking.describeAnimals")}
                   value={otherAnimalText}
                   onChange={(e) => setOtherAnimalText(e.target.value)}
                   error={!!errors.animals && !otherAnimalText.trim()}
@@ -1125,16 +1143,16 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         </FormRow>
 
         <FormRow id="booking-smokers">
-          <Typography style={questionStyle("smokers")}>7. <span style={{ textDecoration: "underline" }}>Are any of the occupants smokers?</span></Typography>
-          <YesNoChips label="Smokers" value={smokerAny} onChange={setSmokerAny} />
+          <Typography style={questionStyle("smokers")}>7. <span style={{ textDecoration: "underline" }}>{t("booking.q7")}</span></Typography>
+          <YesNoChips label={t("booking.q7")} value={smokerAny} onChange={setSmokerAny} />
           {errorNote("smokers")}
         </FormRow>
 
         <FormRow>
           <Typography style={{ color: theme.palette.text.primary, fontWeight: 600 }}>
-            8. <span style={{ textDecoration: "underline" }}>Availability and anything else</span>{" "}
+            8. <span style={{ textDecoration: "underline" }}>{t("booking.q8")}</span>{" "}
             <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
-              (Preferred dates and times for a visit, any financial help, questions)
+              {t("booking.q8Sub")}
             </span>
           </Typography>
           <TextField
@@ -1142,13 +1160,13 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             onChange={(e) => setAdditional(e.target.value)}
             multiline
             rows={4}
-            placeholder={"e.g. Weekdays on my lunch break (12 to 1 p.m.) work best.\nMy parents help with the rent."}
+            placeholder={t("booking.q8Placeholder")}
           />
         </FormRow>
 
         <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
           <Button type="submit" variant="contained" disabled={sending} sx={{ textTransform: "uppercase" }}>
-            {sending ? "SENDING…" : "SEND VISIT REQUEST"}
+            {sending ? t("booking.sending") : t("booking.send")}
           </Button>
         </Box>
       </Box>

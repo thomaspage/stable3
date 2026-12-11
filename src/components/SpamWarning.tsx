@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { Box, SxProps, Theme, Typography } from "@mui/material";
+import { useTranslation } from "react-i18next";
 
 /**
  * "⚠️ Unfortunately, our emails are likely to land in junk or spam. …" — the same warning in
@@ -9,18 +10,21 @@ import { Box, SxProps, Theme, Typography } from "@mui/material";
  */
 // Same text as the window's other lines (grey, regular weight, same size and spacing): only the
 // ⚠️ and the bold "junk or spam" stand out.
-const SpamWarning = ({ children, sx }: { children: ReactNode; sx?: SxProps<Theme> }) => (
+const SpamWarning = ({ children, sx }: { children: ReactNode; sx?: SxProps<Theme> }) => {
+  const { t } = useTranslation();
+  return (
   <Typography color="text.secondary" sx={{ mt: 1, ...(sx as object) }}>
     <Box
       component="span"
       role="img"
-      aria-label="Warning"
+      aria-label={t("spam.warning")}
       sx={{ fontSize: "1.3em", lineHeight: 1, verticalAlign: "-0.1em", mr: 0.5 }}
     >
       ⚠️
     </Box>
-    Unfortunately, our emails are likely to land in <strong>junk or spam</strong>. {children}
+    {t("spam.before")}<strong>{t("spam.bold")}</strong>{t("spam.after")} {children}
   </Typography>
-);
+  );
+};
 
 export default SpamWarning;

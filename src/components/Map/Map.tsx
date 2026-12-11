@@ -25,6 +25,10 @@ import { track } from "../../analytics";
 // set here rather than when the site starts.
 mapboxgl.accessToken = process.env.REACT_APP_MAPBOX_TOKEN || "";
 
+// Phones held sideways: little height, so the unit's pop-up is a compact card, photo on the
+// left and the details on the right (same breakpoint as the header's slim version).
+const SHORT = "@media (orientation: landscape) and (max-height: 500px)";
+
 const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = false }: MapProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
@@ -197,8 +201,24 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
         const popupObj = {
           id: feature.id,
           content: (
-            <Paper elevation={2} sx={{ p: 1.5, maxWidth: { xs: 275, sm: 320, md: 420 }, borderRadius: '12px' }}>
-              <Box sx={{ position: 'relative' }}>
+            <Paper
+              elevation={2}
+              sx={{
+                p: 1.5,
+                maxWidth: { xs: 275, sm: 320, md: 420 },
+                borderRadius: '12px',
+                [SHORT]: {
+                  p: 1,
+                  width: 400,
+                  maxWidth: '100%',
+                  display: 'grid',
+                  gridTemplateColumns: '160px minmax(0, 1fr)',
+                  columnGap: '12px',
+                  alignItems: 'center',
+                },
+              }}
+            >
+              <Box sx={{ position: 'relative', [SHORT]: { gridRow: '1 / span 3' } }}>
                 {/* top-left badge with availability */}
                 {formattedAvailable && (
                   <Box sx={{ position: 'absolute', top: 8, left: 8, zIndex: 2, bgcolor: 'background.paper', opacity: 0.75, px: 1, py: 0.5, borderRadius: 1, boxShadow: 1 }}>
@@ -209,8 +229,10 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
                 )}
 
                 {/* top-right badge with price (same styling as availability) */}
+                {/* (Compact card: not on the small photo, where it would run into the date; the price
+                    is on the map marker right below.) */}
                 {feature.price && (
-                  <Box sx={{ position: 'absolute', top: 8, right: 8, zIndex: 2, bgcolor: 'background.paper', opacity: 0.75, px: 1, py: 0.5, borderRadius: 1, boxShadow: 1 }}>
+                  <Box sx={{ [SHORT]: { display: 'none' }, position: 'absolute', top: 8, right: 8, zIndex: 2, bgcolor: 'background.paper', opacity: 0.75, px: 1, py: 0.5, borderRadius: 1, boxShadow: 1 }}>
                     <Typography variant='caption' sx={{ display: 'block', color: 'warning.main', fontWeight: 700, fontSize: '0.8rem' }}>
                       {formatCurrency({ amount: feature.price, language })}
                     </Typography>
@@ -254,19 +276,21 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
                       }}
                     >
                       <PlayArrow sx={{ fontSize: 18, color: 'primary.main' }} />
-                      Virtual Visit
+                      {t("common.virtualVisit")}
                     </Box>
                   </Link>
                 )}
               </Box>
 
-              <Box sx={{ mt: 1 }}>
+              {/* (Compact card: room on the right for the pop-up's close button.) */}
+              <Box sx={{ mt: 1, [SHORT]: { mt: 0, pr: 3 } }}>
                 <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
                   <Typography
                     variant="h6"
                     sx={{
                       fontWeight: 700,
                       fontSize: '1.3rem',
+                      [SHORT]: { fontSize: '1rem', lineHeight: 1.3 },
                       textAlign: 'center',
                       cursor: 'pointer',
                       '&:hover': { textDecoration: 'underline' },
@@ -276,14 +300,14 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
                   </Typography>
                 </Link>
                 {feature.description && (
-                  <Typography variant="body2" sx={{ mt: 0.5, textAlign: 'center', fontSize: '0.8rem' }}>
+                  <Typography variant="body2" sx={{ mt: 0.5, textAlign: 'center', fontSize: '0.8rem', [SHORT]: { display: 'none' } }}>
                     {feature.description}
                   </Typography>
                 )}
               </Box>
 
               {/* Highlights (optional) */}
-              <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', justifyContent: 'center', mt: 1 }}>
+              <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', justifyContent: 'center', mt: 1, [SHORT]: { mt: 0.5, gap: 1 } }}>
                 {feature.address && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0 }}>
                     <LocationOnOutlined sx={{ fontSize: 22 }} />
@@ -305,16 +329,16 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
                 {feature.squareFootage && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
                     <SpaceDashboardOutlined sx={{ fontSize: 22 }} />
-                    <Typography variant='caption' sx={{ fontSize: '0.94rem' }}>{feature.squareFootage} sqft</Typography>
+                    <Typography variant='caption' sx={{ fontSize: '0.94rem' }}>{feature.squareFootage} {t("common.sqft")}</Typography>
                   </Box>
                 )}
               </Box>
 
               {/* Labeled circled button */}
-              <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2, [SHORT]: { mt: 1 } }}>
                 <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none' }}>
                   <Button variant='outlined' size='small' sx={{ borderRadius: '999px', px: 2, py: 0.5 }}>
-                    <Typography variant='button' sx={{ fontSize: 14, mr: 1 }}>Listing Details</Typography>
+                    <Typography variant='button' sx={{ fontSize: 14, mr: 1 }}>{t("map.details")}</Typography>
                     <ArrowForward sx={{ fontSize: 20 }} />
                   </Button>
                 </Link>
@@ -410,10 +434,10 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
             },
           }}
         >
-          <Button aria-label="Zoom in" onClick={() => map.current?.zoomIn()}>
+          <Button aria-label={t("map.zoomIn")} onClick={() => map.current?.zoomIn()}>
             <Add fontSize="small" />
           </Button>
-          <Button aria-label="Zoom out" onClick={() => map.current?.zoomOut()}>
+          <Button aria-label={t("map.zoomOut")} onClick={() => map.current?.zoomOut()}>
             <Remove fontSize="small" />
           </Button>
         </ButtonGroup>

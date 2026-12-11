@@ -180,6 +180,37 @@ Without these, everything goes through this Gmail (100 a day).
 - **Email images** (logo, share icons) are served by the website from
   `public/email/`, so they only show once the website is deployed.
 
+## Automatic French for listings (Claude)
+
+Write each listing in English only. Claude translates its short line and
+description into Quebec French, saves them in the listing's **French (fr)**
+fields and publishes them. Only fields whose English changed are translated
+again, so republishing (rented, price, date…) needs nothing.
+
+- **Who translates:** Claude Code on your computer (your Claude subscription,
+  no API key), when you tell it you published a unit: it runs
+  `translate-sync.js todo`, translates what's listed with the rules it returns,
+  and saves it with `translate-sync.js save <file>`. Leave the French fields
+  empty in Contentful. Optional instead: put an `ANTHROPIC_API_KEY`
+  (platform.claude.com → API keys, pay per use) in Script Properties and the
+  backend translates by itself within 10 minutes of each publish.
+- **Setup:** the Script Property `CONTENTFUL_CMA_TOKEN` (Contentful → Settings →
+  CMA tokens), which you paste yourself. Both fields must have **Enable
+  localization of this field** turned on in the content model. The self-test
+  `translate-check` says what's missing.
+- **Your edits win:** edit any French text in Contentful (switch the entry to
+  the French locale). The **Translations** tab keeps a fingerprint of what
+  Claude wrote, so French you changed is never overwritten. If the English
+  changes later, that row says `review` (and the hourly health check tells you).
+  To keep your French, delete that row; for a fresh translation, empty the
+  French field and publish.
+- **Unpublished changes:** if you were mid-edit when the translation ran, the
+  French is saved as a draft and goes out with your next publish.
+- **Self-tests:** `translate-check` (setup), `translate-preview` (Claude's French
+  for a listing, saved nowhere), `translate-listing` (one listing now; with
+  `dryRun` it only says what it would do), `translate-all` (queue every
+  listing), `translate-run` (process the queue now).
+
 ## Updating the script later
 
 Paste the new code and save. Then go to **Deploy → Manage deployments** → pencil

@@ -24,6 +24,8 @@
  *   9. Visit requests (website Book a Visit) → POST {action:"visit", ...} → "Visit Requests"
  *      tab, then an email to you (reply goes to the applicant) and a confirmation to the
  *      applicant. The website falls back to Formbold if this fails.
+ *  10. Automatic French: listings are written in English; their French short line and
+ *      description are translated by Claude and saved in Contentful (see "Automatic French").
  *
  * Setup: see README.md next to this file.
  *
@@ -48,6 +50,10 @@
  *   REPORT_TO             optional  where health alerts and the Monday report go; default: this
  *                                   script owner's Gmail
  *   VISITS_TO             optional  where visit requests go; default: REPORT_TO
+ *   ANTHROPIC_API_KEY     optional  Claude API key (platform.claude.com → API keys): writes the French
+ *                                   version of each listing automatically (see "Automatic French")
+ *   CONTENTFUL_CMA_TOKEN  optional  Contentful → Settings → CMA tokens (personal access token): lets
+ *                                   this script save that French in Contentful
  */
 
 // Keep in sync with CONSENT_TEXT in src/components/GetNotified/GetNotified.tsx
@@ -109,6 +115,137 @@ var EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
 var TOKEN_RE = /^[0-9a-f-]{36}$/i;
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Languages: emails to visitors go out in their language (English or Quebec French): the
+// subscriber's Language column, the language a share or visit request was sent in. Emails
+// to you (visit requests, health reports) stay in English. {name} is filled in by tx_.
+// ─────────────────────────────────────────────────────────────────────────────
+
+var I18N_ = {
+  en: {
+    bed: 'bed', bath: 'bath', sqft: 'sqft', perMonth: ' / month',
+    readyNow: 'Move-in Ready', forDate: 'For {date}', plainReady: 'ready now',
+    plainSubject: 'New unit available: {title} ({when})',
+    bookAVisit: 'Book a visit', bookButton: 'Book a visit',
+    alertHeadingNow: 'A new unit just became available!',
+    alertHeadingLater: 'A new unit will soon be available!',
+    alertIntroNow: 'It\'s ready to move in. Book a visit soon, good units go fast.',
+    alertIntroLater: 'Book a visit now to secure it before anyone else.',
+    unitFallback: 'A STABL3 unit',
+    availableNow: 'Currently Available', availableFrom: 'Available as of {date}',
+    mapOf: 'Map of {title}',
+    viewDetails: 'View full details',
+    viewDetailsText: 'View full details: {url}', bookText: 'Book a visit: {url}',
+    shareText: 'Know someone looking for a place? Share this listing with them: {url}',
+    shareTitle: 'Know someone looking for a place?',
+    shareSub: 'Share this listing with a friend or family member:',
+    shareEmail: 'Email', shareLink: 'Share',
+    subscriberFooter: 'You are receiving this email because you signed up for availability alerts on {site}.',
+    unsubscribe: 'Unsubscribe',
+    questions: 'Questions?', justReply: 'Just reply to this email.',
+    welcomeSubject: 'You\'re on the STABL3 availability list',
+    welcomeHeading: 'You\'re on the list!',
+    welcomeIntro: 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes available, so you can be among the first to book a visit.',
+    welcomeIntroText: 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes available.',
+    browseListings: 'Browse our listings',
+    tipTitle: '🔔 Don\'t miss an alert 🔔',
+    tip: '⚠️ Unfortunately, our emails are likely to land in **junk or spam**.\nIf this one did, mark it as **“Safe”** and reply **“hi”** to this email\nso our alerts reach your main inbox.',
+    shareSubject: '{name} shared a unit with you: {title}',
+    shareHeading: '{name} thought you might like this place!',
+    notQuite: 'Not quite what you\'re looking for?',
+    notifySub: 'Get notified as soon as new units become available.',
+    getNotified: 'Get Notified',
+    notifyText: 'Not quite what you\'re looking for? Get notified as soon as new units become available: {url}',
+    shareFooter: 'You received this one-time email because {name} shared this unit with you on {site}. We won\'t email you again unless you sign up.',
+    visitSubject: 'We received your visit request: {title}',
+    visitHeading: 'We received your visit request!',
+    visitIntro: 'We will reply to your email as soon as possible to set up a time to visit {title}.',
+    viewUnit: 'View the unit', viewUnitText: 'View the unit: {url}',
+    visitSummary: 'Here is what you sent to us',
+    thankYou: 'Thank you!',
+    visitFooter: 'You received this email because you requested a visit on {site}.',
+    visitQuestion: 'Questions or forgot to add something?',
+    unsubTitle: 'STABL3 — Unsubscribe',
+    unsubHeading: 'Stop emails from STABL3?',
+    unsubBody: 'You will no longer receive availability alerts from STABL3.',
+    unsubButton: 'Unsubscribe', unsubBusy: 'Unsubscribing…', unsubRetry: 'Try again',
+    unsubDoneHeading: 'You have been unsubscribed.',
+    unsubDoneBody: 'You will no longer receive emails from STABL3.',
+    unsubNotFoundHeading: 'We could not find that subscription.',
+    unsubNotFoundBody: 'You may already be unsubscribed.',
+    unsubInvalidHeading: 'This unsubscribe link is not valid.',
+    unsubInvalidBefore: 'Please ', unsubInvalidLink: 'contact us', unsubInvalidAfter: ' and we will remove you right away.',
+    backToSite: 'Back to stabl3.ca',
+  },
+  fr: {
+    bed: 'ch.', bath: 's. de bain', sqft: 'pi²', perMonth: ' / mois',
+    readyNow: 'Libre maintenant', forDate: 'Pour le {date}', plainReady: 'libre maintenant',
+    plainSubject: 'Nouveau logement disponible : {title} ({when})',
+    bookAVisit: 'Réservez une visite', bookButton: 'Réserver une visite',
+    alertHeadingNow: 'Un logement vient de se libérer!',
+    alertHeadingLater: 'Un logement va bientôt se libérer!',
+    alertIntroNow: 'Il est prêt à habiter. Réservez vite une visite, les beaux logements partent rapidement.',
+    alertIntroLater: 'Réservez une visite dès maintenant pour l\'avoir avant tout le monde.',
+    unitFallback: 'Un logement STABL3',
+    availableNow: 'Disponible maintenant', availableFrom: 'Disponible le {date}',
+    mapOf: 'Carte : {title}',
+    viewDetails: 'Voir les détails',
+    viewDetailsText: 'Voir les détails : {url}', bookText: 'Réserver une visite : {url}',
+    shareText: 'Vous connaissez quelqu\'un qui cherche un logement? Envoyez-lui cette annonce : {url}',
+    shareTitle: 'Vous connaissez quelqu\'un qui cherche un logement?',
+    shareSub: 'Envoyez cette annonce à un ami ou à quelqu\'un de votre famille :',
+    shareEmail: 'Courriel', shareLink: 'Partager',
+    subscriberFooter: 'Vous recevez ce courriel parce que vous avez demandé nos alertes de logements sur {site}.',
+    unsubscribe: 'Se désabonner',
+    questions: 'Des questions?', justReply: 'Répondez simplement à ce courriel.',
+    welcomeSubject: 'Bienvenue sur la liste d\'alertes de STABL3',
+    welcomeHeading: 'Votre alerte est créée!',
+    welcomeIntro: 'Merci de votre inscription! On vous écrit dès qu\'un logement STABL3 se libère, pour que vous puissiez réserver une visite avant tout le monde.',
+    welcomeIntroText: 'Merci de votre inscription! On vous écrit dès qu\'un logement STABL3 se libère.',
+    browseListings: 'Voir nos annonces',
+    tipTitle: '🔔 Ne manquez pas une alerte 🔔',
+    tip: '⚠️ Malheureusement, nos courriels risquent d\'arriver dans vos **courriels indésirables**.\nSi c\'est le cas de celui-ci, marquez-le comme **« Sécuritaire »** et répondez **« allo »**\npour que nos alertes arrivent dans votre boîte de réception.',
+    shareSubject: '{name} vous suggère un logement : {title}',
+    shareHeading: '{name} a pensé que ce logement pourrait vous plaire!',
+    notQuite: 'Pas tout à fait ce que vous cherchez?',
+    notifySub: 'Recevez une alerte dès qu\'un nouveau logement se libère.',
+    getNotified: 'Créer une alerte',
+    notifyText: 'Pas tout à fait ce que vous cherchez? Recevez une alerte dès qu\'un nouveau logement se libère : {url}',
+    shareFooter: 'Vous recevez ce courriel une seule fois parce que {name} vous a envoyé ce logement à partir de {site}. On ne vous écrira plus, à moins que vous vous inscriviez.',
+    visitSubject: 'On a bien reçu votre demande de visite : {title}',
+    visitHeading: 'On a bien reçu votre demande de visite!',
+    visitIntro: 'On vous répond par courriel dès que possible pour planifier une visite au {title}.',
+    viewUnit: 'Voir le logement', viewUnitText: 'Voir le logement : {url}',
+    visitSummary: 'Voici ce que vous nous avez envoyé',
+    thankYou: 'Merci!',
+    visitFooter: 'Vous recevez ce courriel parce que vous avez demandé une visite sur {site}.',
+    visitQuestion: 'Des questions ou un détail à ajouter?',
+    unsubTitle: 'STABL3 — Désabonnement',
+    unsubHeading: 'Ne plus recevoir de courriels de STABL3?',
+    unsubBody: 'Vous ne recevrez plus nos alertes de logements disponibles.',
+    unsubButton: 'Me désabonner', unsubBusy: 'Désabonnement…', unsubRetry: 'Réessayer',
+    unsubDoneHeading: 'C\'est fait!',
+    unsubDoneBody: 'Vous ne recevrez plus de courriels de STABL3.',
+    unsubNotFoundHeading: 'On n\'a pas trouvé cet abonnement.',
+    unsubNotFoundBody: 'Votre abonnement est peut-être déjà annulé.',
+    unsubInvalidHeading: 'Ce lien de désabonnement n\'est pas valide.',
+    unsubInvalidBefore: '', unsubInvalidLink: 'Écrivez-nous', unsubInvalidAfter: ' et on vous retire de la liste tout de suite.',
+    backToSite: 'Retour à stabl3.ca',
+  },
+};
+
+/** 'fr' or 'en' from anything (a Language cell, a request's language, a URL parameter). */
+function lang_(value) {
+  return String(value || '').toLowerCase().indexOf('fr') === 0 ? 'fr' : 'en';
+}
+
+/** Text in a language, with {placeholders} filled in. */
+function tx_(lang, key, vars) {
+  var s = (I18N_[lang_(lang)] || I18N_.en)[key];
+  if (s == null) s = I18N_.en[key] || key;
+  return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? String(vars[k]) : m; });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Web app entry points
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -127,6 +264,7 @@ function doPost(e) {
     if (body && body.action === 'share') return json_(handleShare_(body));
     if (body && body.action === 'visit') return json_(handleVisit_(body));
     if (body && body.action === 'selftest') return json_(handleSelfTest_(body));
+    if (body && body.action === 'translations') return json_(handleTranslationSync_(body));
     return json_({ ok: false, error: 'unknown_action' });
   } catch (err) {
     console.error((err && err.stack) || err);
@@ -136,7 +274,7 @@ function doPost(e) {
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
-  if (p.action === 'unsubscribe') return unsubscribePage_(String(p.token || ''));
+  if (p.action === 'unsubscribe') return unsubscribePage_(String(p.token || ''), p.lang);
   return ContentService.createTextOutput('STABL3 notifications service is running.');
 }
 
@@ -184,7 +322,7 @@ function handleSubscribe_(body) {
         'Unsubscribed At': '',
         'Token': token,
       });
-      welcome = { Email: email, Token: token };
+      welcome = { Email: email, Token: token, Language: language };
     } else {
       var newToken = Utilities.getUuid();
       appendRows_(t, [{
@@ -196,7 +334,7 @@ function handleSubscribe_(body) {
         'Consent': CONSENT_TEXT,
         'Token': newToken,
       }]);
-      welcome = { Email: email, Token: newToken };
+      welcome = { Email: email, Token: newToken, Language: language };
     }
   } finally {
     lock.releaseLock();
@@ -218,37 +356,43 @@ function handleSubscribe_(body) {
 // Unsubscribe (two steps, so email link-scanners can't unsubscribe people)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function unsubscribePage_(token) {
+function unsubscribePage_(token, lang) {
   var c = cfg_();
+  lang = lang_(lang);
+  var T = function (k) { return esc_(tx_(lang, k)); };
   var valid = TOKEN_RE.test(token);
+  // Messages the page's script shows after the button (JSON: safe inside the script).
+  var done = JSON.stringify('<h2>' + T('unsubDoneHeading') + '</h2><p>' + T('unsubDoneBody') + '</p>');
+  var notFound = JSON.stringify('<h2>' + T('unsubNotFoundHeading') + '</h2><p>' + T('unsubNotFoundBody') + '</p>');
   var html =
-    '<!DOCTYPE html><html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<!DOCTYPE html><html lang="' + (lang === 'fr' ? 'fr-CA' : 'en-CA') + '"><head><base target="_top">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<style>body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4;margin:0;padding:40px 16px;color:#222}' +
     '.card{max-width:460px;margin:0 auto;background:#fff;border-radius:16px;border-top:6px solid #d4842f;padding:32px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.12)}' +
     'button{background:#d4842f;color:#fff;border:0;border-radius:999px;padding:12px 28px;font-size:16px;font-weight:bold;cursor:pointer}' +
     'button[disabled]{opacity:.6}a{color:#d4842f}</style></head><body><div class="card" id="card">' +
     (valid
-      ? '<h2>Stop emails from STABL3?</h2>' +
-        '<p>You will no longer receive availability alerts from STABL3.</p>' +
-        '<button id="btn" onclick="go()">Unsubscribe</button>'
-      : '<h2>This unsubscribe link is not valid.</h2><p>Please <a href="mailto:' +
-        esc_(c.replyTo) + '?subject=Unsubscribe">contact us</a> and we will remove you right away.</p>') +
-    '<p style="margin-top:24px"><a href="' + esc_(c.siteUrl) + '/listings">Back to stabl3.ca</a></p>' +
+      ? '<h2>' + T('unsubHeading') + '</h2>' +
+        '<p>' + T('unsubBody') + '</p>' +
+        '<button id="btn" onclick="go()">' + T('unsubButton') + '</button>'
+      : '<h2>' + T('unsubInvalidHeading') + '</h2><p>' + T('unsubInvalidBefore') + '<a href="mailto:' +
+        esc_(c.replyTo) + '?subject=Unsubscribe">' + T('unsubInvalidLink') + '</a>' + T('unsubInvalidAfter') + '</p>') +
+    '<p style="margin-top:24px"><a href="' + esc_(c.siteUrl) + '/listings' + (lang === 'fr' ? '?lang=fr' : '') + '">' +
+    T('backToSite') + '</a></p>' +
     '</div>' +
     // The script embeds the token, so only include it once the token is known to be safe.
     (valid
       ? '<script>' +
-        'function go(){var b=document.getElementById("btn");b.disabled=true;b.textContent="Unsubscribing…";' +
+        'function go(){var b=document.getElementById("btn");b.disabled=true;b.textContent=' + JSON.stringify(tx_(lang, 'unsubBusy')) + ';' +
         'google.script.run.withSuccessHandler(function(ok){document.getElementById("card").innerHTML=ok?' +
-        '"<h2>You have been unsubscribed.</h2><p>You will no longer receive emails from STABL3.</p>":' +
-        '"<h2>We could not find that subscription.</h2><p>You may already be unsubscribed.</p>";})' +
-        '.withFailureHandler(function(){b.disabled=false;b.textContent="Try again";})' +
+        done + ':' + notFound + ';})' +
+        '.withFailureHandler(function(){b.disabled=false;b.textContent=' + JSON.stringify(tx_(lang, 'unsubRetry')) + ';})' +
         '.confirmUnsubscribe(' + JSON.stringify(token) + ');}' +
         '</script>'
       : '') +
     '</body></html>';
   return HtmlService.createHtmlOutput(html)
-    .setTitle('STABL3 — Unsubscribe')
+    .setTitle(tx_(lang, 'unsubTitle'))
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -305,7 +449,7 @@ function handleShare_(body) {
   var result = 'skipped: unsubscribed';
   if (!blocked) {
     try {
-      result = 'sent via ' + sendShareEmail_(to, token, listing, fromName, note).channel;
+      result = 'sent via ' + sendShareEmail_(to, token, listing, fromName, note, { lang: body.language }).channel;
     } catch (err) {
       result = (err && err.noCapacity ? 'not sent: no email allowance left' : 'error: ' +
         String((err && err.message) || err).slice(0, 200));
@@ -355,10 +499,16 @@ function handleVisit_(body, opts) {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(listingId)) return { ok: false, error: 'invalid_listing' };
   var fields = body.fields && typeof body.fields === 'object' ? body.fields : null;
   if (!fields) return { ok: false, error: 'missing_fields' };
-  var clean = {};
-  Object.keys(fields).slice(0, 30).forEach(function (k) {
-    clean[String(k).slice(0, 60)] = String(fields[k] == null ? '' : fields[k]).replace(/\r/g, '').slice(0, 3000);
-  });
+  var cleanFields_ = function (f) {
+    var out = {};
+    Object.keys(f).slice(0, 30).forEach(function (k) {
+      out[String(k).slice(0, 60)] = String(f[k] == null ? '' : f[k]).replace(/\r/g, '').slice(0, 3000);
+    });
+    return out;
+  };
+  var clean = cleanFields_(fields);
+  // The same answers in the visitor's language (labels and choices), for their confirmation.
+  var visitorFields = body.visitorFields && typeof body.visitorFields === 'object' ? cleanFields_(body.visitorFields) : null;
 
   var cache = CacheService.getScriptCache();
   var hourKey = 'visit:h:' + Math.floor(Date.now() / 3600000);
@@ -379,6 +529,7 @@ function handleVisit_(body, opts) {
     moveInText: clean['Requested Move-In'] || '',
     language: body.language === 'fr' ? 'fr' : 'en',
     fields: clean,
+    visitorFields: visitorFields,
     test: !!opts.test,
   };
 
@@ -515,9 +666,12 @@ function sendVisitOwnerEmail_(visit, opts) {
   var who = visit.name || visit.email;
   var url = c.siteUrl + '/listings/' + visit.listingId;
   var moveIn = shortMoveIn_(visit);
+  // The applicant used the French website: a reminder to answer in French.
+  var frNote = lang_(visit.language) === 'fr' ? ' They used the French website, so reply in French.' : '';
   var rows =
     headerRow_('New visit request', esc_(who) + (visit.name ? ' (' + esc_(visit.email) + ')' : '') +
-      ' would like to visit ' + esc_(visit.listingTitle) + '.') +
+      ' would like to visit ' + esc_(visit.listingTitle) + '.' +
+      (frNote ? '<br><strong style="color:#222">🇫🇷' + esc_(frNote) + '</strong>' : '')) +
     '<tr><td style="padding:22px 20px 0;font-family:' + FONT_ + '">' + visitTable_(visit.fields) + '</td></tr>' +
     sectionRow_('Reply to set up the visit', 'Replying to this email writes straight to ' + who + '.',
       button_(url, 'View the unit', true));
@@ -532,46 +686,54 @@ function sendVisitOwnerEmail_(visit, opts) {
       visit.listingTitle + (moveIn ? ' - ' + moveIn : ''),
     htmlBody: layout_(rows, footer),
     body: 'New visit request from ' + who + (visit.name ? ' (' + visit.email + ')' : '') + ' for ' + visit.listingTitle +
-      '\n\n' + visitDetailsText_(visit.fields) + '\n\nReply to this email to answer ' + who + ' directly.\n' + url,
+      '.' + frNote + '\n\n' + visitDetailsText_(visit.fields) + '\n\nReply to this email to answer ' + who + ' directly.\n' + url,
     name: (visit.name ? visit.name + ' via ' : '') + c.senderName,
     replyTo: visit.email,
   }, 'visit', opts);
 }
 
-// What the applicant's copy leaves out: the unit's details and what they already know.
-var VISIT_CONFIRMATION_SKIP_ = ['Listing', 'Location', 'Applicant Email', 'Submitted At'];
+// What the applicant's copy leaves out: the unit's details and what they already know
+// (the website's labels in English and French).
+var VISIT_CONFIRMATION_SKIP_ = ['Listing', 'Location', 'Applicant Email', 'Submitted At',
+  'Logement', 'Emplacement', 'Courriel', 'Envoyée le'];
 
-/** "We received your visit request" email to the applicant, with a summary of their answers. */
+/**
+ * "We received your visit request" email to the applicant, with a summary of their answers,
+ * in the language they used on the website (their answers too, when the website sent them
+ * in that language; a retried request only has the English copy, shown as is).
+ */
 function sendVisitConfirmation_(visit, opts) {
   opts = opts || {};
   var c = cfg_();
-  var url = c.siteUrl + '/listings/' + visit.listingId;
-  var intro = 'We will reply to your email as soon as possible to set up a time to visit ' + visit.listingTitle + '.';
-  var question = 'Questions or forgot to add something?';
-  var summaryTitle = 'Here is what you sent to us';
+  var lang = lang_(visit.language);
+  var fields = visit.visitorFields || visit.fields;
+  var url = c.siteUrl + '/listings/' + visit.listingId + (lang === 'fr' ? '?lang=fr' : '');
+  var intro = tx_(lang, 'visitIntro', { title: visit.listingTitle });
+  var question = tx_(lang, 'visitQuestion');
+  var summaryTitle = tx_(lang, 'visitSummary');
+  var colon = lang === 'fr' ? ' : ' : ': ';
   var rows =
-    headerRow_('We received your visit request!', esc_(intro)) +
+    headerRow_(tx_(lang, 'visitHeading'), esc_(intro)) +
     '<tr><td align="center" style="padding:22px 24px 0;font-family:' + FONT_ + '">' +
-    button_(url, 'View the unit') +
+    button_(url, tx_(lang, 'viewUnit')) +
     '</td></tr>' +
     sectionRow_(summaryTitle) +
     '<tr><td style="padding:0 20px;font-family:' + FONT_ + '">' +
-    visitTable_(visit.fields, VISIT_CONFIRMATION_SKIP_) + '</td></tr>' +
+    visitTable_(fields, VISIT_CONFIRMATION_SKIP_) + '</td></tr>' +
     '<tr><td align="center" style="padding:24px 24px 30px;font-family:' + FONT_ + '">' +
-    '<p style="margin:0;font-size:16px;font-weight:bold;color:#222">Thank you!</p></td></tr>';
-  var footer = 'You received this email because you requested a visit on ' +
-    '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>.<br><br>' +
-    senderLine_(question);
-  var summaryText = Object.keys(visit.fields)
+    '<p style="margin:0;font-size:16px;font-weight:bold;color:#222">' + esc_(tx_(lang, 'thankYou')) + '</p></td></tr>';
+  var footer = esc_(tx_(lang, 'visitFooter', { site: '\u0001' })).replace('\u0001', siteLink_(lang)) + '<br><br>' +
+    senderLine_(question, lang);
+  var summaryText = Object.keys(fields)
     .filter(function (k) { return VISIT_CONFIRMATION_SKIP_.indexOf(k) < 0; })
-    .map(function (k) { return k + ': ' + String(visit.fields[k]).replace(/^\n/, ''); }).join('\n');
+    .map(function (k) { return k + colon + String(fields[k]).replace(/^\n/, ''); }).join('\n');
   return sendMail_({
     to: visit.test ? reportTo_() : visit.email,
-    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'We received your visit request: ' + visit.listingTitle,
+    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + tx_(lang, 'visitSubject', { title: visit.listingTitle }),
     htmlBody: layout_(rows, footer),
-    body: 'We received your visit request!\n\n' + intro + '\n\nView the unit: ' + url +
-      '\n\n' + summaryTitle + ':\n' + summaryText + '\n\nThank you!' +
-      '\n\n--\nYou received this email because you requested a visit on ' + c.siteUrl + '.\n\n' + senderText_(question),
+    body: tx_(lang, 'visitHeading') + '\n\n' + intro + '\n\n' + tx_(lang, 'viewUnitText', { url: url }) +
+      '\n\n' + summaryTitle + colon.replace(/ $/, '') + '\n' + summaryText + '\n\n' + tx_(lang, 'thankYou') +
+      '\n\n--\n' + tx_(lang, 'visitFooter', { site: c.siteUrl }) + '\n\n' + senderText_(question, lang),
     name: c.senderName,
     replyTo: c.replyTo,
   }, 'visit', opts);
@@ -595,7 +757,10 @@ function handleContentfulWebhook_(e) {
   var fields = payload.fields || {};
   var rented = firstLocaleValue_(fields.rented) === true;
   var title = String(firstLocaleValue_(fields.title) || sys.id);
-  return recordListingState_(sys.id, title, rented, true);
+  var result = recordListingState_(sys.id, title, rented, true);
+  // Its French is brought up to date on the next run of processOutbox (see translateQueued_).
+  try { queueTranslation_(sys.id); } catch (err) { console.error('Could not queue the translation of ' + sys.id + ': ' + err); }
+  return result;
 }
 
 /**
@@ -647,6 +812,11 @@ function queueAnnouncement_(listingId, title) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function processOutbox() {
+  // French for listings published since the last run (before the alerts, so French subscribers
+  // get the French description). Outside the lock: a translation takes a while, and webhooks
+  // and sign-ups need the lock meanwhile.
+  try { translateQueued_(); } catch (err) { console.error('Translations failed: ' + err); }
+
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return; // another run is busy
   try {
@@ -701,9 +871,12 @@ function processOutbox() {
 // Contentful (Delivery API, GraphQL — same API the website uses)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// The title is the address: English in every language (some old French titles are junk).
+// shortKeyDescriptionFr: the French one, or the English one while there's no French yet.
 var LISTING_QUERY =
-  'query($id: String!) { listing(id: $id) { sys { id } title price bedrooms bathrooms squareFootage city rented ' +
-  'availableDate shortKeyDescription location { lat lon } imagesCollection(limit: 1) { items { url } } } }';
+  'query($id: String!) { listing(id: $id) { sys { id } title: title(locale: "en") price bedrooms bathrooms squareFootage city rented ' +
+  'availableDate shortKeyDescription(locale: "en") shortKeyDescriptionFr: shortKeyDescription(locale: "fr") ' +
+  'location { lat lon } imagesCollection(limit: 1) { items { url } } } }';
 
 var ALL_LISTINGS_QUERY = '{ listingCollection(limit: 500) { items { sys { id } title rented } } }';
 
@@ -742,6 +915,487 @@ function seedListings_() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Automatic French for listings (Claude)
+//
+// You write a listing in English and publish it; its French short line and description are
+// then written into Contentful's French fields and published. Only fields whose English
+// changed since the last translation are translated again. Who translates:
+//   - Claude Code on your computer (your Claude subscription), when you tell it you published a
+//     unit: it runs translate-sync.js, which asks handleTranslationSync_ what needs French, translates it
+//     with the same instructions (TRANSLATE_SYSTEM_) and sends it back to be saved.
+//   - or, if ANTHROPIC_API_KEY is set (pay-per-use API), this script itself: the Contentful
+//     webhook queues the listing (TRANSLATE_QUEUE) and processOutbox() translates it within
+//     10 minutes (translateQueued_).
+// Your own French is never overwritten. The "Translations" tab keeps a fingerprint of each
+// French text this script wrote; when the French in Contentful no longer matches it, it was
+// edited by hand and is kept (the row says "review" if the English changes later). For a
+// fresh translation of a field, empty its French in Contentful and publish. To keep your French
+// after a "review" (the English changed), delete that row of the Translations tab.
+// Needs CONTENTFUL_CMA_TOKEN (to save the French). Until a field is translated, the site shows
+// its English text on French pages.
+// ─────────────────────────────────────────────────────────────────────────────
+
+var TRANSLATIONS = {
+  name: 'Translations',
+  headers: ['Listing ID', 'Listing', 'Field', 'Status', 'Updated At', 'English Fingerprint', 'French Fingerprint', 'Note'],
+};
+var TRANSLATE_FIELDS_ = ['shortKeyDescription', 'description'];
+var SOURCE_LOCALE_ = 'en';
+var TARGET_LOCALE_ = 'fr';
+var TRANSLATE_MODEL_ = 'claude-opus-5-5';
+var TRANSLATE_PER_RUN_ = 4; // listings per 10-minute run (each takes about 10–40 seconds)
+var TRANSLATE_MAX_TRIES_ = 3; // then the listing leaves the queue; its rows say what failed
+
+var TRANSLATE_SYSTEM_ = [
+  'You translate rental listings for STABL3, a small landlord in Gatineau, Quebec (Hull, Aylmer and Buckingham ' +
+    'sectors), from English into Quebec French, for the French version of the website stabl3.ca.',
+  '',
+  'Write the way a good Quebec rental ad reads: natural, warm and clear, never France French and never stiff. ' +
+    'Address readers as « vous ». Keep the owner\'s tone and emphasis: capital letters, asterisks (*…*, **…**), ' +
+    'exclamation marks, line breaks, blank lines, bullet characters (•, -) and the order of every line stay as ' +
+    'they are.',
+  '',
+  'Use Quebec rental vocabulary, for example:',
+  '- parking → stationnement; laundry room → buanderie; washer and dryer → laveuse et sécheuse; ' +
+    'washer/dryer connection → entrée laveuse-sécheuse; fridge → réfrigérateur; stove → cuisinière; ' +
+    'dishwasher → lave-vaisselle; 5 appliances → 5 électroménagers',
+  '- heat pump → thermopompe; wall A/C unit → climatiseur mural; air exchanger → échangeur d\'air',
+  '- utilities (these units) → électricité; add « chauffage » only when the English mentions heating',
+  '- porch → galerie; shed → cabanon; storage → rangement; walk-in closet → walk-in',
+  '- bachelor → studio; walkout / lowest floor with its own outside door → rez-de-jardin; ' +
+    'ground floor → rez-de-chaussée',
+  '- hardwood floors → planchers de bois franc; ceramic floors → planchers de céramique; ' +
+    'pot lights → lumières encastrées',
+  '- sofa → divan; coffee table → table de salon',
+  '- bus station → station d\'autobus (OC Transpo and STO stay as they are); Old Hull → Vieux-Hull; ' +
+    'downtown → centre-ville; Parliament Hill → colline du Parlement; Portage stays « Portage »',
+  '- square feet → pi²; feet / inches → pi / po',
+  'Avoid France terms: parking, lave-linge, sèche-linge, frigo, canapé, table basse, pompe à chaleur, porche, ' +
+    'parquet, dressing, gare routière, spots, charges, waouh.',
+  '',
+  'Numbers and money in Quebec style: 2 300 $, 50 $/mois, 1 070 pi², le 1er mars 2025. Keep addresses, street ' +
+    'names, unit numbers, brand names, URLs and email addresses exactly as written.',
+  'When the English gives the number of bedrooms of an ordinary apartment, you may add the Quebec room count ' +
+    'once, in parentheses (1 bedroom = 3 ½, 2 bedrooms = 4 ½, 3 bedrooms = 5 ½). Not for studios, houses, or ' +
+    'when unsure.',
+  'A line telling English readers that French is spoken (« Je parle français aussi », « Vous pouvez nous ' +
+    'communiquer en français ») becomes its English counterpart in the French version (« I SPEAK ENGLISH TOO », ' +
+    '« You can also reach us in English. »), with the same emphasis.',
+  'Translate the meaning, not word for word. Fix obvious typos silently. Never add, drop or change facts: ' +
+    'prices, dates, sizes, what is included, rules.',
+].join('\n');
+
+/** Adds a listing to the translation queue (from the Contentful webhook). */
+function queueTranslation_(id) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var q = translateQueue_();
+    if (q.indexOf(id) < 0) {
+      q.push(id);
+      PropertiesService.getScriptProperties().setProperty('TRANSLATE_QUEUE', JSON.stringify(q));
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function translateQueue_() {
+  try {
+    return JSON.parse(PropertiesService.getScriptProperties().getProperty('TRANSLATE_QUEUE') || '[]');
+  } catch (err) {
+    return [];
+  }
+}
+
+/** Takes listings out of the queue (re-read first: the webhook may have added some meanwhile). */
+function unqueueTranslations_(ids) {
+  if (!ids.length) return;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var q = translateQueue_().filter(function (id) { return ids.indexOf(id) < 0; });
+    PropertiesService.getScriptProperties().setProperty('TRANSLATE_QUEUE', JSON.stringify(q));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Translates queued listings, a few per run (called by processOutbox, outside its lock). */
+function translateQueued_() {
+  var c = cfg_();
+  if (!c.anthropicKey || !c.cmaToken) return { skipped: 'not set up' };
+  var cache = CacheService.getScriptCache();
+  if (cache.get('translating')) return { skipped: 'another run is translating' };
+  cache.put('translating', '1', 600);
+  var done = [];
+  try {
+    translateQueue_().slice(0, TRANSLATE_PER_RUN_).forEach(function (id) {
+      try {
+        translateListing_(id);
+        done.push(id);
+      } catch (err) {
+        var tries = Number(cache.get('translate-tries:' + id) || 0) + 1;
+        cache.put('translate-tries:' + id, String(tries), 21600);
+        console.error('Translation of ' + id + ' failed (try ' + tries + '): ' + err);
+        if (tries >= TRANSLATE_MAX_TRIES_) {
+          recordTranslations_(id, '', TRANSLATE_FIELDS_.map(function (f) {
+            return { field: f, status: 'error: ' + String((err && err.message) || err).slice(0, 180) };
+          }), true);
+          done.push(id);
+        }
+      }
+    });
+  } finally {
+    unqueueTranslations_(done);
+    cache.remove('translating');
+  }
+  return { done: done.length };
+}
+
+/**
+ * Brings one listing's French up to date through the Claude API (needs ANTHROPIC_API_KEY).
+ * opts.dryRun: says what would be translated, changes nothing.
+ */
+function translateListing_(id, opts) {
+  opts = opts || {};
+  var entry = listingEntry_(id);
+  if (!entry) return { skipped: 'not a ' + cfg_().contentTypeId };
+  var plan = translationPlan_(entry, knownTranslations_(id));
+  var kept = plan.records.map(function (r) { return r.field; });
+  if (opts.dryRun) return { title: plan.title, wouldTranslate: Object.keys(plan.todo), kept: kept };
+  if (!Object.keys(plan.todo).length) {
+    recordTranslations_(id, plan.title, plan.records);
+    return { title: plan.title, translated: [], kept: kept };
+  }
+  var result = claudeTranslate_(plan.todo);
+  var published = saveFrench_(entry, plan.title, plan.todo, result.fr, plan.records,
+    result.model + (result.fallback ? ' (fallback)' : ''));
+  return { title: plan.title, translated: Object.keys(result.fr), kept: kept, published: published, usage: result.usage };
+}
+
+/** The listing entry from the Management API (all languages), or null if it isn't a listing. */
+function listingEntry_(id) {
+  var entry = cma_('get', '/entries/' + encodeURIComponent(id));
+  var ct = entry.sys && entry.sys.contentType && entry.sys.contentType.sys && entry.sys.contentType.sys.id;
+  return ct === cfg_().contentTypeId ? entry : null;
+}
+
+/** This listing's rows of the Translations tab, by field. */
+function knownTranslations_(id, rows) {
+  var known = {};
+  (rows || readTable_(TRANSLATIONS).rows).forEach(function (r) {
+    if (String(r['Listing ID']) === String(id)) known[r['Field']] = r;
+  });
+  return known;
+}
+
+/**
+ * What a listing needs: { title, todo: { field: English to translate }, records: rows for the
+ * fields whose French is yours (kept, or "review" when their English changed since) }.
+ */
+function translationPlan_(entry, known) {
+  var fields = entry.fields || {};
+  var plan = { title: String((fields.title || {})[SOURCE_LOCALE_] || entry.sys.id), todo: {}, records: [] };
+  TRANSLATE_FIELDS_.forEach(function (f) {
+    var en = String((fields[f] || {})[SOURCE_LOCALE_] || '');
+    var fr = (fields[f] || {})[TARGET_LOCALE_];
+    if (!en.trim()) return; // nothing in English
+    var row = known[f];
+    var enFp = fingerprint_(en);
+    if (fr == null || !String(fr).trim()) { plan.todo[f] = en; return; } // no French yet
+    var frFp = fingerprint_(String(fr));
+    var ours = row && row['French Fingerprint'];
+    if (ours && frFp === String(ours)) {
+      if (enFp !== String(row['English Fingerprint'])) plan.todo[f] = en; // English changed, French is ours
+      return; // else up to date
+    }
+    // French this script didn't write (yours): kept. Its English fingerprint is remembered the
+    // first time, so a later change to the English is flagged for review.
+    var enAtKeep = row && row['English Fingerprint'] ? String(row['English Fingerprint']) : enFp;
+    plan.records.push({
+      field: f,
+      status: enFp === enAtKeep ? 'kept: French edited by hand' : 'review: the English changed, the French is yours (not updated)',
+      enFp: enAtKeep,
+      frFp: ours ? String(ours) : '',
+    });
+  });
+  return plan;
+}
+
+/**
+ * Saves French into the listing ({ field: French }, translated from todo's English) and
+ * publishes it, unless the listing had unpublished changes of yours (then it's saved as a
+ * draft and goes out with your next publish). Records the rows. Returns true if published.
+ */
+function saveFrench_(entry, title, todo, fr, records, note) {
+  var id = entry.sys.id;
+  var fields = entry.fields || {};
+  var clean = !!entry.sys.publishedVersion && entry.sys.version === entry.sys.publishedVersion + 1;
+  Object.keys(fr).forEach(function (f) {
+    fields[f] = fields[f] || {};
+    fields[f][TARGET_LOCALE_] = fr[f];
+  });
+  var body = { fields: fields };
+  if (entry.metadata) body.metadata = entry.metadata; // keeps the listing's tags
+  var updated = cma_('put', '/entries/' + encodeURIComponent(id), body, entry.sys.version);
+  if (clean) cma_('put', '/entries/' + encodeURIComponent(id) + '/published', null, updated.sys.version);
+  recordTranslations_(id, title, records.concat(Object.keys(fr).map(function (f) {
+    return {
+      field: f,
+      status: clean ? 'translated' : 'translated (saved as a draft: the listing had unpublished changes)',
+      enFp: fingerprint_(todo[f]),
+      frFp: fingerprint_(fr[f]),
+      note: note || '',
+    };
+  })));
+  return clean;
+}
+
+/**
+ * Translations done by Claude Code on your computer (your Claude subscription, no API key),
+ * when you tell it you published a unit: it runs backend/get-notified/translate-sync.js, which
+ * calls this.
+ *   op "todo": the English that needs French in every published listing, plus the
+ *              translation instructions (the same as TRANSLATE_SYSTEM_)
+ *   op "save": { listingId, english: { field: fingerprint from "todo" }, fr: { field: French } }
+ *              saved like the automatic path; a field whose English changed meanwhile, or
+ *              whose French you edited meanwhile, is skipped.
+ * Same key as the self-tests (NOTIFY_SELFTEST_KEY in .env.local). Needs CONTENTFUL_CMA_TOKEN.
+ */
+function handleTranslationSync_(body) {
+  if (!SELFTEST_KEY_SHA256_ || sha256Hex_(String(body.key || '')) !== SELFTEST_KEY_SHA256_) {
+    return { ok: false, error: 'unauthorized' };
+  }
+  var cache = CacheService.getScriptCache();
+  var dayKey = 'trsync:' + Utilities.formatDate(new Date(), 'UTC', 'yyyyMMdd');
+  var n = Number(cache.get(dayKey) || 0);
+  if (n >= 300) return { ok: false, error: 'rate_limited' };
+  cache.put(dayKey, String(n + 1), 21600);
+  if (!cfg_().cmaToken) return { ok: false, error: 'CONTENTFUL_CMA_TOKEN is not in Script Properties.' };
+  if (body.op === 'todo') return translationTodo_();
+  if (body.op === 'save') return translationSave_(body);
+  return { ok: false, error: 'unknown_op' };
+}
+
+function translationTodo_() {
+  var res = cma_('get', '/entries?content_type=' + encodeURIComponent(cfg_().contentTypeId) + '&limit=200');
+  var rows = readTable_(TRANSLATIONS).rows;
+  var listings = [];
+  var reviews = [];
+  (res.items || []).forEach(function (entry) {
+    // Only what's on the website: published, not archived.
+    if (!entry.sys.publishedVersion || entry.sys.archivedVersion) return;
+    var id = entry.sys.id;
+    var plan = translationPlan_(entry, knownTranslations_(id, rows));
+    recordTranslations_(id, plan.title, plan.records);
+    plan.records.forEach(function (r) {
+      if (/^review/.test(r.status)) reviews.push({ listingId: id, title: plan.title, field: r.field });
+    });
+    if (!Object.keys(plan.todo).length) return;
+    var english = {};
+    Object.keys(plan.todo).forEach(function (f) { english[f] = fingerprint_(plan.todo[f]); });
+    listings.push({
+      listingId: id,
+      title: plan.title,
+      available: firstLocaleValue_((entry.fields || {}).rented) !== true,
+      fields: plan.todo,
+      english: english,
+    });
+  });
+  // Available units first: they're the ones people are reading.
+  listings.sort(function (a, b) { return (b.available ? 1 : 0) - (a.available ? 1 : 0); });
+  return { ok: true, instructions: TRANSLATE_SYSTEM_, listings: listings, reviews: reviews };
+}
+
+function translationSave_(body) {
+  var id = String(body.listingId || '');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return { ok: false, error: 'invalid_listing' };
+  var fr = body.fr && typeof body.fr === 'object' ? body.fr : {};
+  var english = body.english && typeof body.english === 'object' ? body.english : {};
+  var entry = listingEntry_(id);
+  if (!entry) return { ok: false, error: 'not_a_listing' };
+  var plan = translationPlan_(entry, knownTranslations_(id));
+  var todo = {};
+  var save = {};
+  var skipped = {};
+  Object.keys(fr).forEach(function (f) {
+    var text = String(fr[f] == null ? '' : fr[f]);
+    if (TRANSLATE_FIELDS_.indexOf(f) < 0) skipped[f] = 'not a translated field';
+    else if (!text.trim()) skipped[f] = 'empty';
+    else if (!(f in plan.todo)) skipped[f] = 'no longer needed (the French is up to date, or yours)';
+    else if (english[f] && english[f] !== fingerprint_(plan.todo[f])) skipped[f] = 'the English changed since: translate it again';
+    else { todo[f] = plan.todo[f]; save[f] = text.slice(0, 20000); }
+  });
+  if (!Object.keys(save).length) {
+    recordTranslations_(id, plan.title, plan.records);
+    return { ok: true, title: plan.title, saved: [], skipped: skipped };
+  }
+  var published = saveFrench_(entry, plan.title, todo, save, plan.records, 'Claude Code (your subscription)');
+  return { ok: true, title: plan.title, saved: Object.keys(save), skipped: skipped, published: published };
+}
+/** Writes this listing's rows in the Translations tab (one per field). */
+function recordTranslations_(id, title, records, keepFingerprints) {
+  if (!records.length) return;
+  var t = readTable_(TRANSLATIONS);
+  var now = new Date();
+  records.forEach(function (rec) {
+    var row = t.rows.filter(function (r) { return String(r['Listing ID']) === id && r['Field'] === rec.field; })[0];
+    // Nothing new (a listing published again without changes): the row stays as it is.
+    if (row && row['Status'] === rec.status && (keepFingerprints ||
+      (String(row['English Fingerprint']) === (rec.enFp || '') && String(row['French Fingerprint']) === (rec.frFp || '')))) return;
+    var values = { 'Listing ID': id, 'Field': rec.field, 'Status': rec.status, 'Updated At': now, 'Note': rec.note || '' };
+    if (title) values['Listing'] = safeCell_(title);
+    if (!keepFingerprints) {
+      values['English Fingerprint'] = rec.enFp || '';
+      values['French Fingerprint'] = rec.frFp || '';
+    }
+    if (row) updateRow_(t, row, values);
+    else appendRows_(t, [values]);
+    if (!row) t = readTable_(TRANSLATIONS);
+  });
+}
+
+function fingerprint_(text) {
+  return sha256Hex_(String(text).replace(/\r\n/g, '\n')).slice(0, 16);
+}
+
+/**
+ * French for the given fields ({ field: English }), from Claude. Returns { fr: { field: French },
+ * model, fallback, usage }. Throws on any problem (the listing is retried on a later run).
+ */
+function claudeTranslate_(todo) {
+  var key = cfg_().anthropicKey;
+  if (!key) throw new Error('Set ANTHROPIC_API_KEY in Project Settings → Script Properties.');
+  var names = Object.keys(todo);
+  var props = {};
+  names.forEach(function (f) { props[f] = { type: 'string' }; });
+  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post',
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    headers: {
+      'x-api-key': key,
+      'anthropic-version': '2026-10-21',
+      'anthropic-beta': 'server-side-fallback-2026-07-01',
+    },
+    payload: JSON.stringify({
+      model: TRANSLATE_MODEL_,
+      max_tokens: 16000,
+      system: TRANSLATE_SYSTEM_,
+      // Thinking is always on for this model; medium effort is plenty for a translation.
+      output_config: {
+        effort: 'medium',
+        format: { type: 'json_schema', schema: { type: 'object', properties: props, required: names, additionalProperties: false } },
+      },
+      // If a safety check declines the request, the API reruns it on its recommended fallback model.
+      fallbacks: 'default',
+      messages: [{
+        role: 'user',
+        content: 'Translate these fields of one listing into Quebec French. Return each one under the same key.\n\n' +
+          JSON.stringify(todo, null, 2),
+      }],
+    }),
+  });
+  var code = res.getResponseCode();
+  var text = res.getContentText();
+  if (code !== 200) throw new Error('Claude API answered HTTP ' + code + ': ' + text.slice(0, 200));
+  var msg = JSON.parse(text);
+  if (msg.stop_reason === 'refusal') {
+    throw new Error('Claude declined to translate (' + ((msg.stop_details && msg.stop_details.category) || 'no reason given') + ')');
+  }
+  if (msg.stop_reason === 'max_tokens') throw new Error('The translation was cut off (max_tokens).');
+  var out = JSON.parse((msg.content || []).filter(function (b) { return b.type === 'text'; })
+    .map(function (b) { return b.text; }).join(''));
+  names.forEach(function (f) {
+    if (typeof out[f] !== 'string' || !out[f].trim()) throw new Error('Claude returned no French for ' + f + '.');
+  });
+  return {
+    fr: out,
+    model: msg.model || TRANSLATE_MODEL_,
+    fallback: (msg.content || []).some(function (b) { return b.type === 'fallback'; }),
+    usage: msg.usage || null,
+  };
+}
+
+/** Contentful Management API (writes the French). Throws with Contentful's message on errors. */
+function cma_(method, path, payload, version) {
+  var c = cfg_();
+  if (!c.cmaToken) throw new Error('Set CONTENTFUL_CMA_TOKEN in Project Settings → Script Properties.');
+  var headers = { Authorization: 'Bearer ' + c.cmaToken };
+  if (version != null) headers['X-Contentful-Version'] = String(version);
+  var opts = { method: method, headers: headers, muteHttpExceptions: true };
+  if (payload) {
+    opts.contentType = 'application/vnd.contentful.management.v1+json';
+    opts.payload = JSON.stringify(payload);
+  }
+  var res = UrlFetchApp.fetch('https://api.contentful.com/spaces/' + c.spaceId + '/environments/' + c.environment + path, opts);
+  var code = res.getResponseCode();
+  if (code < 200 || code >= 300) {
+    throw new Error('Contentful ' + method.toUpperCase() + ' ' + path + ': HTTP ' + code + ' ' + res.getContentText().slice(0, 200));
+  }
+  return JSON.parse(res.getContentText() || '{}');
+}
+
+/**
+ * Is the automatic French ready? Checks the Contentful key, that the Management API answers, that
+ * Contentful has the French locale and that the translated fields can hold a French version.
+ * Returns { ok, problems: [...] } (self-test "translate-check").
+ */
+function translationSetupCheck_() {
+  var c = cfg_();
+  var problems = [];
+  if (!c.cmaToken) problems.push('CONTENTFUL_CMA_TOKEN is not in Script Properties.');
+  if (c.cmaToken) {
+    try {
+      var locales = (cma_('get', '/locales').items || []).map(function (l) { return l.code; });
+      [SOURCE_LOCALE_, TARGET_LOCALE_].forEach(function (code) {
+        if (locales.indexOf(code) < 0) problems.push('Contentful has no "' + code + '" locale (it has: ' + locales.join(', ') + ').');
+      });
+      var type = cma_('get', '/content_types/' + encodeURIComponent(c.contentTypeId));
+      TRANSLATE_FIELDS_.forEach(function (f) {
+        var def = (type.fields || []).filter(function (x) { return x.id === f; })[0];
+        if (!def) problems.push('The ' + c.contentTypeId + ' content type has no field "' + f + '".');
+        else if (!def.localized) {
+          problems.push('In Contentful, turn on "Enable localization of this field" for "' + (def.name || f) +
+            '" (Content model → ' + (type.name || c.contentTypeId) + ' → ' + (def.name || f) + ' → Settings).');
+        }
+      });
+    } catch (err) {
+      problems.push('The Contentful Management API refused: ' + String((err && err.message) || err).slice(0, 200));
+    }
+  }
+  return {
+    ok: !problems.length,
+    problems: problems,
+    // Who translates: this script (API key set) or Claude Code on your computer (translate-sync.js).
+    translatedBy: c.anthropicKey ? 'the backend (Claude API key)' : 'Claude Code on your computer (scheduled task)',
+    queue: translateQueue_().length,
+  };
+}
+
+/** Claude's French for one listing's current English, saved nowhere (self-test "translate-preview"). */
+function translatePreview_(id) {
+  var q = id
+    ? 'query($id: String!) { listing(id: $id) { sys { id } title(locale: "en") shortKeyDescription(locale: "en") description(locale: "en") } }'
+    : '{ listingCollection(limit: 1, order: [sys_publishedAt_DESC]) { items { sys { id } title(locale: "en") shortKeyDescription(locale: "en") description(locale: "en") } } }';
+  var data = contentfulQuery_(q, id ? { id: id } : {});
+  var l = id ? data.listing : ((data.listingCollection || {}).items || [])[0];
+  if (!l) throw new Error('Listing not found: ' + id);
+  var todo = {};
+  TRANSLATE_FIELDS_.forEach(function (f) { if (l[f] && String(l[f]).trim()) todo[f] = l[f]; });
+  var result = claudeTranslate_(todo);
+  return { listingId: l.sys.id, title: l.title, en: todo, fr: result.fr, model: result.model, usage: result.usage };
+}
+
+/** Run once by hand (or self-test "translate-all"): queues every listing for translation. */
+function translateAllListings() {
+  var items = (contentfulQuery_(ALL_LISTINGS_QUERY).listingCollection || {}).items || [];
+  items.forEach(function (l) { if (l && l.sys) queueTranslation_(l.sys.id); });
+  return items.length;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Emails
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -768,39 +1422,38 @@ function asset_(name) {
 function sendListingEmail_(sub, listing, opts) {
   opts = opts || {};
   var c = cfg_();
-  var u = unitParts_(listing);
-  // "1 bed/1 bath · $1,100 · Gatineau"
+  var lang = lang_(opts.lang || sub['Language']); // the subscriber's language
+  var u = unitParts_(listing, lang);
+  // "1 bed/1 bath · $1,100 · Gatineau"  /  "1 ch./1 sdb · 1 100 $ · Gatineau"
   var rooms = [
-    listing.bedrooms ? listing.bedrooms + ' bed' : '',
-    listing.bathrooms ? listing.bathrooms + ' bath' : '',
+    listing.bedrooms ? listing.bedrooms + ' ' + tx_(lang, 'bed') : '',
+    listing.bathrooms ? listing.bathrooms + ' ' + tx_(lang, 'bath') : '',
   ].filter(Boolean).join('/');
   var facts = [
     rooms,
-    listing.price ? formatPrice_(listing.price) : '',
+    listing.price ? formatPrice_(listing.price, lang) : '',
     listing.city || '',
   ].filter(Boolean).join(' · ') || u.title;
   var subject = opts.plainSubject
     // Test only (self-test "alert-to" with subject "plain"): no emoji, no price.
-    ? 'New unit available: ' + u.title + ' (' + (u.when.now ? 'ready now' : u.when.short) + ')'
-    : '🏠 ' + facts + ' · ' + (u.when.now ? 'Move-in Ready' : 'For ' + u.when.short);
-  var preview = [u.title, listing.squareFootage ? listing.squareFootage + ' sqft' : '', 'Book a visit'].filter(Boolean).join(' · ');
-  var heading = u.when.now ? 'A new unit just became available!' : 'A new unit will soon be available!';
-  var intro = u.when.now
-    ? 'It\'s ready to move in. Book a visit soon, good units go fast.'
-    : 'Book a visit now to secure it before anyone else.';
+    ? tx_(lang, 'plainSubject', { title: u.title, when: u.when.now ? tx_(lang, 'plainReady') : u.when.short })
+    : '🏠 ' + facts + ' · ' + (u.when.now ? tx_(lang, 'readyNow') : tx_(lang, 'forDate', { date: u.when.short }));
+  var preview = [u.title, listing.squareFootage ? listing.squareFootage + ' ' + tx_(lang, 'sqft') : '', tx_(lang, 'bookAVisit')]
+    .filter(Boolean).join(' · ');
+  var heading = tx_(lang, u.when.now ? 'alertHeadingNow' : 'alertHeadingLater');
+  var intro = tx_(lang, u.when.now ? 'alertIntroNow' : 'alertIntroLater');
   var introHtml = esc_(intro);
 
-  var html = layout_(headerRow_(heading, introHtml) + u.rows, subscriberFooter_(sub), preview);
-  opts = opts || {};
+  var html = layout_(headerRow_(heading, introHtml) + u.rows, subscriberFooter_(sub, lang), preview);
   var dark = opts.dark;
   return sendMail_({
     to: sub['Email'],
     subject: (opts.subjectPrefix || '') + (dark ? '[Dark mode preview] ' : '') + subject,
     htmlBody: dark ? darkPreview_(html) : html,
-    body: heading + '\n' + intro + '\n\n' + u.text + footerText_(sub),
+    body: heading + '\n' + intro + '\n\n' + u.text + footerText_(sub, lang),
     name: c.senderName,
     replyTo: c.replyTo,
-    unsubscribeUrl: unsubscribeUrl_(sub['Token']),
+    unsubscribeUrl: unsubscribeUrl_(sub['Token'], lang),
   }, opts.kind || 'alert', opts);
 }
 
@@ -813,9 +1466,10 @@ function sendListingEmail_(sub, listing, opts) {
 function sendShareEmail_(to, token, listing, fromName, note, opts) {
   opts = opts || {};
   var c = cfg_();
-  var u = unitParts_(listing);
-  var subject = fromName + ' shared a unit with you: ' + u.title;
-  var heading = fromName + ' thought you might like this place!';
+  var lang = lang_(opts.lang); // the language the sender was using on the website
+  var u = unitParts_(listing, lang);
+  var subject = tx_(lang, 'shareSubject', { name: fromName, title: u.title });
+  var heading = tx_(lang, 'shareHeading', { name: fromName });
 
   // Their note as a chat bubble in italics, signed with their first name (orange top edge
   // like the website's pop-ups, little tail at the bottom left).
@@ -834,28 +1488,27 @@ function sendShareEmail_(to, token, listing, fromName, note, opts) {
     : '';
 
   // Same "Get Notified" (bell) button as on the website; ?notify=1 opens the sign-up window.
-  var notifyUrl = c.siteUrl + '/listings?notify=1';
+  var notifyUrl = c.siteUrl + '/listings?notify=1' + (lang === 'fr' ? '&lang=fr' : '');
   var notifyRow =
     '<tr><td align="center" style="padding:0 24px 30px;font-family:' + FONT_ + '">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
     '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
-    '<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#222">Not quite what you\'re looking for?</p>' +
-    '<p style="margin:0 0 14px;font-size:14px;color:#555">Get notified as soon as new units become available.</p>' +
-    button_(notifyUrl, 'Get Notified', false, asset_('bell.png')) +
+    '<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#222">' + esc_(tx_(lang, 'notQuite')) + '</p>' +
+    '<p style="margin:0 0 14px;font-size:14px;color:#555">' + esc_(tx_(lang, 'notifySub')) + '</p>' +
+    button_(notifyUrl, tx_(lang, 'getNotified'), false, asset_('bell.png')) +
     '</td></tr></table>' +
     '</td></tr>';
 
   var footer =
-    'You received this one-time email because ' + esc_(fromName) + ' shared this unit with you on ' +
-    '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>. ' +
-    'We won\'t email you again unless you sign up.<br><br>' +
-    senderLine_();
+    esc_(tx_(lang, 'shareFooter', { name: '\u0002', site: '\u0001' }))
+      .replace('\u0002', esc_(fromName)).replace('\u0001', siteLink_(lang)) + '<br><br>' +
+    senderLine_('', lang);
 
   var text = [heading]
     .concat(note ? ['', '"' + note + '" —' + firstName] : [])
-    .concat(['', u.text, '', 'Not quite what you\'re looking for? Get notified as soon as new units become available: ' + notifyUrl,
-      '', '--', 'You received this one-time email because ' + fromName + ' shared this unit with you on ' + c.siteUrl + '.',
-      '', senderText_()])
+    .concat(['', u.text, '', tx_(lang, 'notifyText', { url: notifyUrl }),
+      '', '--', tx_(lang, 'shareFooter', { name: fromName, site: c.siteUrl }),
+      '', senderText_('', lang)])
     .join('\n');
 
   return sendMail_({
@@ -887,22 +1540,26 @@ function headerRow_(heading, introHtml) {
  * The unit (photo, map, details, buttons, inside an orange frame) and the share row, plus
  * the plain-text version.
  */
-function unitParts_(listing) {
+function unitParts_(listing, lang) {
+  lang = lang_(lang);
   var c = cfg_();
+  // French readers land on the French site (?lang=fr); English links stay as they were.
   var url = c.siteUrl + '/listings/' + listing.sys.id;
+  var q = lang === 'fr' ? '?lang=fr' : '';
   var img = listing.imagesCollection && listing.imagesCollection.items && listing.imagesCollection.items[0];
   var imgUrl = img && img.url ? (img.url.indexOf('//') === 0 ? 'https:' + img.url : img.url) + '?w=1200&fm=jpg&q=80' : '';
   var facts = [
-    listing.bedrooms ? listing.bedrooms + ' bed' : '',
-    listing.bathrooms ? listing.bathrooms + ' bath' : '',
-    listing.squareFootage ? listing.squareFootage + ' sqft' : '',
+    listing.bedrooms ? listing.bedrooms + ' ' + tx_(lang, 'bed') : '',
+    listing.bathrooms ? listing.bathrooms + ' ' + tx_(lang, 'bath') : '',
+    listing.squareFootage ? listing.squareFootage + ' ' + tx_(lang, 'sqft') : '',
     listing.city || '',
   ].filter(Boolean).join(' · ');
-  var price = listing.price ? formatPrice_(listing.price) + ' / month' : '';
-  var when = availability_(listing.availableDate);
-  var title = listing.title || 'A STABL3 unit';
+  var price = listing.price ? formatPrice_(listing.price, lang) + tx_(lang, 'perMonth') : '';
+  var when = availability_(listing.availableDate, lang);
+  var title = listing.title || tx_(lang, 'unitFallback');
   var map = staticMap_(listing);
-  var availabilityLine = when.now ? 'Currently Available' : 'Available as of ' + when.date;
+  var availabilityLine = when.now ? tx_(lang, 'availableNow') : tx_(lang, 'availableFrom', { date: when.date });
+  var description = (lang === 'fr' && listing.shortKeyDescriptionFr) || listing.shortKeyDescription || '';
 
   var rows =
     // The unit inside an orange frame
@@ -912,14 +1569,14 @@ function unitParts_(listing) {
     // Photo
     (imgUrl
       ? '<tr><td align="center" style="padding:12px 12px 0">' +
-        '<a href="' + esc_(url) + '" style="display:block"><img src="' + esc_(imgUrl) + '" alt="' + esc_(title) +
+        '<a href="' + esc_(url + q) + '" style="display:block"><img src="' + esc_(imgUrl) + '" alt="' + esc_(title) +
         '" width="524" style="display:block;margin:0 auto;width:100%;max-width:524px;height:auto;border:0;border-radius:10px"></a>' +
         '</td></tr>'
       : '') +
     // Map (tap → Google Maps)
     (map
       ? '<tr><td align="center" style="padding:8px 12px 0">' +
-        '<a href="' + esc_(map.link) + '" style="display:block"><img src="' + esc_(map.url) + '" alt="Map of ' + esc_(title) +
+        '<a href="' + esc_(map.link) + '" style="display:block"><img src="' + esc_(map.url) + '" alt="' + esc_(tx_(lang, 'mapOf', { title: title })) +
         '" width="524" style="display:block;margin:0 auto;width:100%;max-width:524px;height:auto;border:0;border-radius:10px"></a>' +
         '</td></tr>'
       : '') +
@@ -929,21 +1586,21 @@ function unitParts_(listing) {
     '<p style="margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:bold;color:' + BRAND_COLOR_ + '">' +
     esc_(availabilityLine) + '</p>' +
     '<h2 style="margin:0 0 8px;font-size:20px;line-height:1.3;color:#222">' + esc_(title) + '</h2>' +
-    (listing.shortKeyDescription
-      ? '<p style="margin:0 0 8px;color:#555">' + esc_(listing.shortKeyDescription) + '</p>'
+    (description
+      ? '<p style="margin:0 0 8px;color:#555">' + esc_(description) + '</p>'
       : '') +
     (facts ? '<p style="margin:0 0 8px;color:#555">' + esc_(facts) + '</p>' : '') +
     (price ? '<p style="margin:0 0 18px;color:#222;font-weight:bold">' + esc_(price) + '</p>' : '') +
-    button_(url, 'View full details') + button_(url + '/book', 'Book a visit', true) +
+    button_(url + q, tx_(lang, 'viewDetails')) + button_(url + '/book' + q, tx_(lang, 'bookButton'), true) +
     '</td></tr>' +
     '</table>' +
     '</td></tr>' +
-    shareRow_(url);
+    shareRow_(url, lang);
 
   var text = [title]
-    .concat([availabilityLine, listing.shortKeyDescription, facts, price].filter(Boolean))
-    .concat(['', 'View full details: ' + url, 'Book a visit: ' + url + '/book', '',
-      'Know someone looking for a place? Share this listing with them: ' + url + '?share=open'])
+    .concat([availabilityLine, description, facts, price].filter(Boolean))
+    .concat(['', tx_(lang, 'viewDetailsText', { url: url + q }), tx_(lang, 'bookText', { url: url + '/book' + q }), '',
+      tx_(lang, 'shareText', { url: url + '?share=open' + (q ? '&lang=fr' : '') })])
     .join('\n');
 
   return { url: url, title: title, when: when, rows: rows, text: text, hasMap: !!map };
@@ -971,17 +1628,19 @@ function staticMap_(listing) {
  * email form or on the full list (Copy link, Messenger, SMS, the phone's share sheet…).
  * Sharing works much better on the website than from inside an email.
  */
-function shareRow_(url) {
+function shareRow_(url, lang) {
+  lang = lang_(lang);
+  var q = lang === 'fr' ? '&lang=fr' : '';
   var items = [
-    ['email', 'Email', url + '?share=email'],
-    ['link', 'Share', url + '?share=open'],
+    ['email', tx_(lang, 'shareEmail'), url + '?share=email' + q],
+    ['link', tx_(lang, 'shareLink'), url + '?share=open' + q],
   ];
   return (
     '<tr><td align="center" style="padding:28px 24px 22px;font-family:' + FONT_ + '">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
     '<td align="center" style="border-top:1px solid #eeeeee;padding-top:22px;font-family:' + FONT_ + '">' +
-    '<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#222">Know someone looking for a place?</p>' +
-    '<p style="margin:0 0 14px;font-size:14px;color:#555">Share this listing with a friend or family member:</p>' +
+    '<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#222">' + esc_(tx_(lang, 'shareTitle')) + '</p>' +
+    '<p style="margin:0 0 14px;font-size:14px;color:#555">' + esc_(tx_(lang, 'shareSub')) + '</p>' +
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>' +
     items.map(function (i) {
       return '<td align="center" style="padding:0 12px">' +
@@ -997,12 +1656,19 @@ function shareRow_(url) {
 }
 
 /** Footer for subscribers (alerts and welcome email). */
-function subscriberFooter_(sub) {
+/** The website, linked, for footers ("stabl3.ca"; French readers land on the French site). */
+function siteLink_(lang) {
   var c = cfg_();
-  return 'You are receiving this email because you signed up for availability alerts on ' +
-    '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>.<br>' +
-    '<a href="' + esc_(unsubscribeUrl_(sub['Token'])) + '" style="color:#777">Unsubscribe</a><br><br>' +
-    senderLine_();
+  var href = c.siteUrl + (lang_(lang) === 'fr' ? '/listings?lang=fr' : '');
+  return '<a href="' + esc_(href) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>';
+}
+
+/** Footer for subscribers (alerts and welcome email). */
+function subscriberFooter_(sub, lang) {
+  lang = lang_(lang || sub['Language']);
+  return esc_(tx_(lang, 'subscriberFooter', { site: '\u0001' })).replace('\u0001', siteLink_(lang)) + '<br>' +
+    '<a href="' + esc_(unsubscribeUrl_(sub['Token'], lang)) + '" style="color:#777">' + esc_(tx_(lang, 'unsubscribe')) + '</a><br><br>' +
+    senderLine_('', lang);
 }
 
 /**
@@ -1010,47 +1676,45 @@ function subscriberFooter_(sub) {
  * "Questions?" / "Just reply to this email." on two lines (+ the mailing address if set). The
  * website is already linked in the line above in every footer.
  */
-function senderLine_(question) {
+function senderLine_(question, lang) {
   var c = cfg_();
-  return '<strong style="color:#555">' + esc_(question || 'Questions?') + '</strong><br>Just reply to this email.' +
-    (c.mailingAddress ? '<br><br>' + esc_(c.mailingAddress) : '');
+  return '<strong style="color:#555">' + esc_(question || tx_(lang, 'questions')) + '</strong><br>' +
+    esc_(tx_(lang, 'justReply')) + (c.mailingAddress ? '<br><br>' + esc_(c.mailingAddress) : '');
 }
 
 /** Plain-text version of senderLine_. */
-function senderText_(question) {
+function senderText_(question, lang) {
   var c = cfg_();
-  return (question || 'Questions?') + '\nJust reply to this email.' + (c.mailingAddress ? '\n\n' + c.mailingAddress : '');
+  return (question || tx_(lang, 'questions')) + '\n' + tx_(lang, 'justReply') + (c.mailingAddress ? '\n\n' + c.mailingAddress : '');
 }
 
 function sendWelcomeEmail_(sub, opts) {
   opts = opts || {};
   var c = cfg_();
-  // One short tip, for any email service: contacts are what keeps alerts in the main inbox.
-  // Same look as the "Know someone looking for a place?" section of the alerts.
-  var tipTitle = '🔔 Don\'t miss an alert 🔔';
-  // Same warning as the website's windows. Marking it "Safe" and a reply are the strongest
-  // "I know this sender" signals mail apps have (stronger than contacts, which few people
-  // add). Replies go to REPLY_TO (rentals@stabl3.ca → your Gmail). **…** is shown in bold.
-  var tip = '⚠️ Unfortunately, our emails are likely to land in **junk or spam**.\n' +
-    'If this one did, mark it as **“Safe”** and reply **“hi”** to this email\n' +
-    'so our alerts reach your main inbox.';
+  var lang = lang_(opts.lang || sub['Language']);
+  var listingsUrl = c.siteUrl + '/listings' + (lang === 'fr' ? '?lang=fr' : '');
+  // One short tip, same look as the "Know someone looking for a place?" section of the alerts:
+  // the same warning as the website's windows. Marking it "Safe" and a reply are the
+  // strongest "I know this sender" signals mail apps have (stronger than contacts, which few
+  // people add). Replies go to REPLY_TO (rentals@stabl3.ca → your Gmail). **…** is bold.
+  var tipTitle = tx_(lang, 'tipTitle');
+  var tip = tx_(lang, 'tip');
   var rows =
-    headerRow_("You're on the list!", 'Thanks for signing up. We\'ll email you as soon as a STABL3 unit becomes ' +
-      'available, so you can be among the first to book a visit.') +
+    headerRow_(tx_(lang, 'welcomeHeading'), esc_(tx_(lang, 'welcomeIntro'))) +
     '<tr><td align="center" style="padding:22px 24px 0;font-family:' + FONT_ + '">' +
-    button_(c.siteUrl + '/listings', 'Browse our listings') +
+    button_(listingsUrl, tx_(lang, 'browseListings')) +
     '</td></tr>' +
     sectionRow_(tipTitle, tip);
   return sendMail_({
     to: sub['Email'],
-    subject: (opts.subjectPrefix || '') + "You're on the STABL3 availability list",
-    htmlBody: layout_(rows, subscriberFooter_(sub)),
-    body: "You're on the list!\n\nThanks for signing up. We'll email you as soon as a STABL3 unit becomes " +
-      'available.\n\nBrowse our listings: ' + c.siteUrl + '/listings\n\n' + tipTitle + '\n' +
-      tip.replace(/\*\*/g, '') + footerText_(sub),
+    subject: (opts.subjectPrefix || '') + tx_(lang, 'welcomeSubject'),
+    htmlBody: layout_(rows, subscriberFooter_(sub, lang)),
+    body: tx_(lang, 'welcomeHeading') + '\n\n' + tx_(lang, 'welcomeIntroText') + '\n\n' +
+      tx_(lang, 'browseListings') + (lang === 'fr' ? ' : ' : ': ') + listingsUrl + '\n\n' + tipTitle + '\n' +
+      tip.replace(/\*\*/g, '') + footerText_(sub, lang),
     name: c.senderName,
     replyTo: c.replyTo,
-    unsubscribeUrl: unsubscribeUrl_(sub['Token']),
+    unsubscribeUrl: unsubscribeUrl_(sub['Token'], lang),
   }, opts.kind || 'welcome', opts);
 }
 
@@ -1139,11 +1803,12 @@ function darkPreview_(html) {
     .replace(/color:#777/g, 'color:#a0a0a0');
 }
 
-function footerText_(sub) {
+function footerText_(sub, lang) {
   var c = cfg_();
-  return '\n\n--\nYou are receiving this email because you signed up for availability alerts on ' + c.siteUrl +
-    '.\nUnsubscribe: ' + unsubscribeUrl_(sub['Token']) +
-    '\n\n' + senderText_();
+  lang = lang_(lang || sub['Language']);
+  return '\n\n--\n' + tx_(lang, 'subscriberFooter', { site: c.siteUrl }) +
+    '\n' + tx_(lang, 'unsubscribe') + ' : '.slice(lang === 'fr' ? 0 : 1) + unsubscribeUrl_(sub['Token'], lang) +
+    '\n\n' + senderText_('', lang);
 }
 
 /** Pill button. All buttons share one size; iconUrl adds a small white icon (the Get Notified bell). */
@@ -1161,8 +1826,9 @@ function button_(href, label, outlined, iconUrl) {
     esc_(label) + '</a>';
 }
 
-function unsubscribeUrl_(token) {
-  return cfg_().webAppUrl + '?action=unsubscribe&token=' + encodeURIComponent(token || '');
+function unsubscribeUrl_(token, lang) {
+  return cfg_().webAppUrl + '?action=unsubscribe&token=' + encodeURIComponent(token || '') +
+    (lang_(lang) === 'fr' ? '&lang=fr' : '');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1618,6 +2284,14 @@ function checkQueues_(props, now) {
     problems.push(logErrs.length + ' email(s) refused by Gmail since the last check, e.g. "' + logErrs[0]['Subject'] +
       '": ' + logErrs[0]['Note']);
   }
+  // Automatic French: failures, and French of yours whose English changed since.
+  var tr = readTable_(TRANSLATIONS).rows.filter(function (r) {
+    return /^(error|review)/.test(String(r['Status'])) && new Date(r['Updated At']) > since;
+  });
+  if (tr.length) {
+    problems.push(tr.length + ' listing translation(s) need a look, e.g. ' + String(tr[0]['Listing']).replace(/^'/, '') +
+      ' (' + tr[0]['Field'] + '): ' + tr[0]['Status'] + '. See the Translations tab.');
+  }
   return problems;
 }
 
@@ -1739,13 +2413,14 @@ function handleSelfTest_(body) {
   cache.put(dayKey, String(n + 1), 21600);
 
   var me = reportTo_();
-  var sub = { Email: me, Token: '00000000-0000-0000-0000-000000000000' };
+  var lang = lang_(body.lang); // 'fr': the French version of each email
+  var sub = { Email: me, Token: '00000000-0000-0000-0000-000000000000', Language: lang };
   var sc = SELFTEST_SCENARIOS_[scenario];
   try {
     var sent;
     if (sc) {
       sent = sendListingEmail_(sub, sampleListing_(), {
-        kind: 'test', route: 'alert', simulate: sc.simulate || {}, subjectPrefix: '[Test: ' + sc.label + '] ',
+        kind: 'test', route: 'alert', simulate: sc.simulate || {}, subjectPrefix: '[Test: ' + sc.label + '] ', lang: lang,
       });
     } else if (scenario === 'alert-to') {
       // One unit alert exactly as subscribers get it (no "[Test]" in the subject), to an address
@@ -1754,7 +2429,7 @@ function handleSelfTest_(body) {
       if (to.length > 254 || !EMAIL_RE.test(to)) return { ok: false, error: 'invalid_email' };
       me = to;
       sent = sendListingEmail_({ Email: to, Token: sub.Token }, sampleListing_(), {
-        kind: 'test', route: 'alert', plainSubject: body.subject === 'plain',
+        kind: 'test', route: 'alert', plainSubject: body.subject === 'plain', lang: lang,
       });
     } else if (scenario === 'share-to') {
       // One "X shared a unit with you" email to an address you give, sent directly (the
@@ -1763,19 +2438,28 @@ function handleSelfTest_(body) {
       if (shareTo.length > 254 || !EMAIL_RE.test(shareTo)) return { ok: false, error: 'invalid_email' };
       me = shareTo;
       sent = sendShareEmail_(shareTo, sub.Token, sampleListing_(), 'STABL3 Test',
-        'Test from the STABL3 website, please ignore.', { kind: 'test', route: 'share' });
+        lang === 'fr' ? 'Test du site de STABL3, vous pouvez l\'ignorer.' : 'Test from the STABL3 website, please ignore.',
+        { kind: 'test', route: 'share', lang: lang });
     } else if (scenario === 'welcome') {
-      sent = sendWelcomeEmail_(sub, { kind: 'test', subjectPrefix: '[Test] ' });
+      sent = sendWelcomeEmail_(sub, { kind: 'test', subjectPrefix: '[Test] ', lang: lang });
     } else if (scenario === 'share') {
       sent = sendShareEmail_(me, sub.Token, sampleListing_(), 'Marie Tremblay',
-        'Saw this and thought of you, it is close to your work!', { kind: 'test', route: 'share', subjectPrefix: '[Test] ' });
+        lang === 'fr' ? 'J\'ai vu ça et j\'ai pensé à toi, c\'est proche de ta job!' : 'Saw this and thought of you, it is close to your work!',
+        { kind: 'test', route: 'share', subjectPrefix: '[Test] ', lang: lang });
     } else if (scenario === 'visit') {
       // A sample visit request through the real path (saved in Visit Requests as "[Test]");
       // both emails come to you.
       var l = sampleListing_();
       return handleVisit_({
         listingId: l.sys.id, listingTitle: l.title, email: me, applicantName: 'Test Person', moveIn: '2027-02-01',
-        language: 'en',
+        language: lang,
+        visitorFields: lang === 'fr' ? {
+          'Logement': l.title, 'Courriel': me, 'Date d\'emménagement souhaitée': 'lundi 1er février 2027',
+          'Raison du déménagement': 'Test des demandes de visite du site', 'Nombre d\'occupants': '2',
+          'Occupants': '\n  - Moi-même : 1\n  - Conjoint(e) : 1',
+          'Signataires du bail': '\n  1. Locataire : Test Person\n     Emploi : Infirmière',
+          'Animaux': 'Aucun', 'Fumeurs?': 'Non', 'Disponibilités et précisions': '(aucun)',
+        } : null,
         fields: {
           'Listing': l.title, 'Applicant Email': me, 'Requested Move-In': 'Monday, February 1, 2027',
           'Reason for the Move': 'Test of the website\'s visit requests', 'Total Occupants': '2',
@@ -1784,6 +2468,22 @@ function handleSelfTest_(body) {
           'Animals': 'None', 'Any Smokers?': 'No', 'Additional Notes': '(none)',
         },
       }, { test: true });
+    } else if (scenario === 'translate-check') {
+      // Automatic French: keys, Contentful access, French locale, localized fields. Changes nothing.
+      return { ok: true, translation: translationSetupCheck_() };
+    } else if (scenario === 'translate-preview') {
+      // Claude's French for one listing (body.listingId, default: the newest). Saved nowhere.
+      return { ok: true, preview: translatePreview_(String(body.listingId || '')) };
+    } else if (scenario === 'translate-listing') {
+      // One listing's French brought up to date in Contentful now (written and published);
+      // body.dryRun: only says what it would translate.
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(body.listingId || ''))) return { ok: false, error: 'invalid_listing' };
+      return { ok: true, result: translateListing_(String(body.listingId), { dryRun: body.dryRun === true }) };
+    } else if (scenario === 'translate-all') {
+      // Every listing queued; translated a few per 10-minute run (or run "translate-run").
+      return { ok: true, queued: translateAllListings() };
+    } else if (scenario === 'translate-run') {
+      return { ok: true, result: translateQueued_() };
     } else if (scenario === 'canary') {
       return { ok: true, canary: runCanary_(true) };
     } else if (scenario === 'canary-check') {
@@ -1815,6 +2515,7 @@ function statusSnapshot_() {
     healthCheckScheduled: ScriptApp.getProjectTriggers().some(function (t) {
       return t.getHandlerFunction() === 'emailHealthCheck';
     }),
+    translation: { keys: !!(c.anthropicKey && c.cmaToken), queue: translateQueue_().length },
   };
 }
 
@@ -1939,6 +2640,8 @@ function cfg_() {
     canaryTo: p.CANARY_TO || '',
     reportTo: p.REPORT_TO || '',
     visitsTo: p.VISITS_TO || '',
+    anthropicKey: p.ANTHROPIC_API_KEY || '',
+    cmaToken: p.CONTENTFUL_CMA_TOKEN || '',
   };
   return CFG_CACHE_;
 }
@@ -2032,29 +2735,41 @@ function esc_(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function formatPrice_(amount) {
-  return '$' + String(Math.round(Number(amount))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+/** "$1,100" in English, "1 100 $" in French (Quebec). */
+function formatPrice_(amount, lang) {
+  var n = String(Math.round(Number(amount)));
+  return lang_(lang) === 'fr'
+    ? n.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' $'
+    : '$' + n.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 var MONTHS_ = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
   'October', 'November', 'December'];
+var MONTHS_FR_ = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre',
+  'octobre', 'novembre', 'décembre'];
 
 /**
  * Matches the website: a past/missing date means available now. Otherwise returns the
- * move-in month ("March 2027"), the full date ("March 1st, 2027") and the short date for the
- * subject ("March 1st", with the year only when it's ~10+ months away). Dates are UTC = the
- * date picked in Contentful.
+ * move-in month ("March 2027" / "mars 2027"), the full date ("March 1st, 2027" / "1er mars
+ * 2027") and the short date for the subject ("March 1st" / "1er mars", with the year only
+ * when it's ~10+ months away). Dates are UTC = the date picked in Contentful.
  */
-function availability_(dateStr) {
+function availability_(dateStr, lang) {
   var d = dateStr ? new Date(dateStr) : null;
   if (!d || isNaN(d.getTime()) || d <= new Date()) return { now: true, month: '', date: '', short: '' };
   var day = d.getUTCDate();
+  var year = d.getUTCFullYear();
+  var far = d - new Date() > 300 * 86400000;
+  if (lang_(lang) === 'fr') {
+    var dm = (day === 1 ? '1er' : String(day)) + ' ' + MONTHS_FR_[d.getUTCMonth()];
+    return { now: false, month: MONTHS_FR_[d.getUTCMonth()] + ' ' + year, date: dm + ' ' + year, short: dm + (far ? ' ' + year : '') };
+  }
   var suffix = day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th';
   var dayMonth = MONTHS_[d.getUTCMonth()] + ' ' + day + suffix;
   return {
     now: false,
-    month: MONTHS_[d.getUTCMonth()] + ' ' + d.getUTCFullYear(),
-    date: dayMonth + ', ' + d.getUTCFullYear(),
-    short: dayMonth + (d - new Date() > 300 * 86400000 ? ', ' + d.getUTCFullYear() : ''),
+    month: MONTHS_[d.getUTCMonth()] + ' ' + year,
+    date: dayMonth + ', ' + year,
+    short: dayMonth + (far ? ', ' + year : ''),
   };
 }

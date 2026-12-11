@@ -19,6 +19,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { EXTERNAL_URLS } from "../../constants";
 import { track } from "../../analytics";
 import SpamWarning from "../SpamWarning";
+import { useTranslation } from "react-i18next";
 
 /** What the share window starts on: from the email's links (?share=email, ?share=messenger…). */
 export type ShareIntent = "open" | "copy" | "messenger" | "instagram" | "email";
@@ -119,13 +120,14 @@ const ShareButton = ({
   title,
   listingId,
   text,
-  label = "Share",
+  label,
   iconOnly,
   openOnLoad,
   preview,
   hideButton,
   ...buttonProps
 }: ShareButtonProps) => {
+  const { t: tr, i18n } = useTranslation(); // "t" is used below for each share option
   const [open, setOpen] = useState(!!preview);
   const [view, setView] = useState<"targets" | "email" | "sent" | "qr">(preview?.view ?? "targets");
   const [highlight, setHighlight] = useState<TargetId | null>(null);
@@ -140,7 +142,7 @@ const ShareButton = ({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(preview?.error ?? null);
 
-  const message = text || `Check out this unit for rent: ${title}`;
+  const message = text || tr("listing.shareText", { title });
   const enc = encodeURIComponent;
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
@@ -165,13 +167,13 @@ const ShareButton = ({
   /** Which way the visitor chose to share (Copy link, WhatsApp, SMS…). */
   const trackShare = (method: string) => track("Share Sent", { method, listing_id: listingId, title });
 
-  const copyLink = async (toastText = "Link copied") => {
+  const copyLink = async (toastText = tr("share.copied")) => {
     try {
       await navigator.clipboard.writeText(url);
       setToast(toastText);
       return true;
     } catch {
-      window.prompt("Copy this link:", url);
+      window.prompt(tr("share.copyPrompt"), url);
       return false;
     }
   };
@@ -191,11 +193,11 @@ const ShareButton = ({
       window.location.href = `fb-messenger://share/?link=${enc(url)}`;
       // Messenger not installed: the page is still showing, so copy the link instead.
       window.setTimeout(() => {
-        if (document.visibilityState === "visible") copyLink("Link copied, paste it in your Messenger chat");
+        if (document.visibilityState === "visible") copyLink(tr("share.copiedMessenger"));
       }, 1500);
       return;
     }
-    await copyLink("Link copied, paste it in your Messenger chat");
+    await copyLink(tr("share.copiedMessenger"));
     window.open("https://www.messenger.com/", "_blank", "noopener");
   };
 
@@ -205,8 +207,8 @@ const ShareButton = ({
     await copyLink();
   };
 
-  const emailTarget = { id: "email" as TargetId, label: "Email", onClick: () => setView("email") };
-  const copyTarget = { id: "copy" as TargetId, label: "Copy link", onClick: () => copyLink() };
+  const emailTarget = { id: "email" as TargetId, label: tr("share.email"), onClick: () => setView("email") };
+  const copyTarget = { id: "copy" as TargetId, label: tr("share.copyLink"), onClick: () => copyLink() };
   // Phones and tablets: their share sheet covers every other app. Computers have no useful
   // share sheet, so they get Facebook, WhatsApp and X instead.
   const targets: { id: TargetId; label: string; href?: string; onClick?: () => void }[] = isTouchDevice()
@@ -215,7 +217,7 @@ const ShareButton = ({
         copyTarget,
         { id: "messenger", label: "Messenger", onClick: shareMessenger },
         { id: "sms", label: "SMS", href: `sms:?&body=${enc(`${message} ${url}`)}` },
-        ...(canNativeShare ? [{ id: "others" as TargetId, label: "Others", onClick: shareOthers }] : []),
+        ...(canNativeShare ? [{ id: "others" as TargetId, label: tr("share.others"), onClick: shareOthers }] : []),
       ]
     : [
         emailTarget,
@@ -225,7 +227,7 @@ const ShareButton = ({
         { id: "whatsapp", label: "WhatsApp", href: `https://wa.me/?text=${enc(`${message} ${url}`)}` },
         { id: "x", label: "X", href: `https://x.com/intent/post?text=${enc(message)}&url=${enc(url)}` },
         // Scan with a phone to open the listing there (and share from the phone).
-        { id: "qr", label: "QR code", onClick: () => setView("qr") },
+        { id: "qr", label: tr("share.qr"), onClick: () => setView("qr") },
       ];
 
   const mailtoHref = `mailto:${enc(toEmail.trim())}?subject=${enc(title)}&body=${enc(`${message}\n\n${url}`)}`;
@@ -246,7 +248,16 @@ const ShareButton = ({
       const res = await fetch(api, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" }, // no CORS preflight (Apps Script)
-        body: JSON.stringify({ action: "share", listingId, fromName: fromName.trim(), toEmail: toEmail.trim(), message: note, website }),
+        body: JSON.stringify({
+          action: "share",
+          listingId,
+          fromName: fromName.trim(),
+          toEmail: toEmail.trim(),
+          message: note,
+          // The friend's email comes in the language the sender is using
+          language: i18n.resolvedLanguage === "fr" ? "fr" : "en",
+          website,
+        }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(json?.error || `HTTP ${res.status}`);
@@ -262,10 +273,10 @@ const ShareButton = ({
       });
       setSendError(
         err?.message === "rate_limited"
-          ? "Lots of shares right now. Please try again later, or use your own email app."
+          ? tr("share.errBusy")
           : err?.message === "not_available"
-          ? "This unit is no longer available."
-          : "Sorry, it didn't go through. Try again, or use your own email app."
+          ? tr("share.errGone")
+          : tr("share.errFailed")
       );
     } finally {
       setSending(false);
@@ -278,14 +289,14 @@ const ShareButton = ({
   return (
     <>
       {hideButton ? null : iconOnly ? (
-        <Tooltip title="Share this listing">
-          <IconButton aria-label="Share this listing" onClick={openWindow} color="primary" {...(buttonProps as any)}>
+        <Tooltip title={tr("share.title")}>
+          <IconButton aria-label={tr("share.title")} onClick={openWindow} color="primary" {...(buttonProps as any)}>
             <Share />
           </IconButton>
         </Tooltip>
       ) : (
         <Button startIcon={<Share />} {...buttonProps} onClick={openWindow}>
-          {label}
+          {label ?? tr("share.button")}
         </Button>
       )}
 
@@ -297,11 +308,11 @@ const ShareButton = ({
         fullWidth
         PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
       >
-        <IconButton aria-label="Close" onClick={() => setOpen(false)} sx={{ position: "absolute", top: 8, right: 8 }}>
+        <IconButton aria-label={tr("common.close")} onClick={() => setOpen(false)} sx={{ position: "absolute", top: 8, right: 8 }}>
           <Close />
         </IconButton>
         {view !== "targets" && (
-          <IconButton aria-label="Back" onClick={() => setView("targets")} sx={{ position: "absolute", top: 8, left: 8 }}>
+          <IconButton aria-label={tr("common.back")} onClick={() => setView("targets")} sx={{ position: "absolute", top: 8, left: 8 }}>
             <ArrowBack />
           </IconButton>
         )}
@@ -309,12 +320,12 @@ const ShareButton = ({
         {view === "targets" && (
           <>
             <DialogTitle sx={{ textAlign: "center", fontSize: "1.75rem", fontWeight: 700, pt: 3.5, pb: 0.5 }}>
-              Share this listing
+              {tr("share.title")}
             </DialogTitle>
             <DialogContent sx={{ textAlign: "center", pb: 3 }}>
-              <Typography color="text.secondary">Know someone looking for a place?</Typography>
+              <Typography color="text.secondary">{tr("share.knowSomeone")}</Typography>
               <Typography color="text.secondary" sx={{ mb: 2.5 }}>
-                Send them <strong>{title}</strong>.
+                {tr("share.sendThemBefore")}<strong>{title}</strong>{tr("share.sendThemAfter")}
               </Typography>
 
               <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1, mb: 2 }}>
@@ -336,7 +347,9 @@ const ShareButton = ({
                       flexDirection: "column",
                       alignItems: "center",
                       gap: 0.5,
-                      width: 70,
+                      // At least 70 px, wider when the label needs it (« Copier le lien »), so
+                      // labels stay on one line in every language.
+                      minWidth: 70,
                       p: 0.5,
                       border: 0,
                       borderRadius: 2,
@@ -369,7 +382,7 @@ const ShareButton = ({
                     ) : (
                       <img src={`/email/share-${t.id === "copy" ? "link" : t.id}.png`} alt="" width={48} height={48} />
                     )}
-                    <Typography variant="body2" sx={{ fontWeight: 400 }}>{t.label}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 400, whiteSpace: "nowrap" }}>{t.label}</Typography>
                   </Box>
                 ))}
               </Box>
@@ -377,8 +390,8 @@ const ShareButton = ({
               {highlight && (
                 <Typography variant="body2" color="primary" sx={{ fontWeight: 700 }}>
                   {highlight === "copy"
-                    ? "Tap Copy link to copy it."
-                    : `Tap ${targets.find((t) => t.id === highlight)?.label} to send it.`}
+                    ? tr("share.tapCopy")
+                    : tr("share.tapTo", { label: targets.find((t) => t.id === highlight)?.label })}
                 </Typography>
               )}
             </DialogContent>
@@ -388,34 +401,34 @@ const ShareButton = ({
         {view === "email" && (
           <>
             <DialogTitle sx={{ textAlign: "center", fontSize: "1.5rem", fontWeight: 700, pt: 3.5, pb: 0.5 }}>
-              Email this unit to a friend
+              {tr("share.emailTitle")}
             </DialogTitle>
             <DialogContent sx={{ pb: 3 }}>
               <Typography color="text.secondary" sx={{ textAlign: "center", mb: 2 }}>
-                We'll send them a nice email with the photos, price and your note, saying it's from you.
+                {tr("share.emailIntro")}
               </Typography>
               <Box component="form" noValidate onSubmit={sendEmail} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
                 <TextField
-                  label="Your name"
+                  label={tr("share.yourName")}
                   autoComplete="name"
                   value={fromName}
                   onChange={(e) => setFromName(e.target.value)}
                   inputProps={{ maxLength: 60 }}
                   error={nameMissing}
-                  helperText={nameMissing ? "So your friend knows who it's from." : undefined}
+                  helperText={nameMissing ? tr("share.nameHelp") : undefined}
                   fullWidth
                 />
                 <TextField
-                  label="Friend's email"
+                  label={tr("share.friendEmail")}
                   type="email"
                   value={toEmail}
                   onChange={(e) => setToEmail(e.target.value)}
                   error={emailInvalid}
-                  helperText={emailInvalid ? "Please enter a valid e-mail address." : undefined}
+                  helperText={emailInvalid ? tr("common.invalidEmail") : undefined}
                   fullWidth
                 />
                 <TextField
-                  label="Message (optional)"
+                  label={tr("share.message")}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   inputProps={{ maxLength: 500 }}
@@ -447,10 +460,10 @@ const ShareButton = ({
                   startIcon={sending ? <CircularProgress size={18} color="inherit" /> : <Send />}
                   sx={{ borderRadius: 999, alignSelf: "center", px: 4 }}
                 >
-                  Send
+                  {tr("share.send")}
                 </Button>
                 <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center" }}>
-                  Prefer your own email app? <Link href={mailtoHref}>Open it</Link>
+                  {tr("share.ownApp")} <Link href={mailtoHref}>{tr("share.openIt")}</Link>
                 </Typography>
               </Box>
             </DialogContent>
@@ -460,11 +473,11 @@ const ShareButton = ({
         {view === "qr" && (
           <>
             <DialogTitle sx={{ textAlign: "center", fontSize: "1.5rem", fontWeight: 700, pt: 3.5, pb: 0.5 }}>
-              Scan with your phone
+              {tr("share.qrTitle")}
             </DialogTitle>
             <DialogContent sx={{ textAlign: "center", pb: 3 }}>
               <Typography color="text.secondary" sx={{ mb: 2.5 }}>
-                Opens <strong>{title}</strong> on your phone, ready to send to anyone.
+                {tr("share.qrBefore")}<strong>{title}</strong>{tr("share.qrAfter")}
               </Typography>
               <Box sx={{ display: "inline-block", p: 1.5, bgcolor: "#fff", borderRadius: 2, lineHeight: 0 }}>
                 <BrandedQr value={url} />
@@ -477,16 +490,17 @@ const ShareButton = ({
           <DialogContent sx={{ textAlign: "center", pt: 5, pb: 4 }}>
             <CheckCircleOutline color="primary" sx={{ fontSize: 56 }} />
             <Typography variant="h5" fontWeight={700} sx={{ mt: 1 }}>
-              Sent!
+              {tr("share.sentTitle")}
             </Typography>
             <Typography color="text.secondary" sx={{ mt: 1 }}>
-              We emailed <strong>{toEmail.trim()}</strong> this unit, from you.
+              {tr("share.sentBefore")}<strong>{toEmail.trim()}</strong>{tr("share.sentAfter")}
             </Typography>
-            <SpamWarning>Let your friend know to check there and mark it as “Safe”.</SpamWarning>
+            <SpamWarning>{tr("spam.share")}</SpamWarning>
             <Box sx={{ display: "flex", gap: 1, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
               <Button
                 variant="outlined"
-                sx={{ borderRadius: 999 }}
+                // Slightly narrower sides: « Envoyer à quelqu'un d'autre » fits small phones (320 px).
+                sx={{ borderRadius: 999, px: 1.5 }}
                 onClick={() => {
                   setToEmail("");
                   setNote("");
@@ -494,10 +508,10 @@ const ShareButton = ({
                   setView("email");
                 }}
               >
-                Send to someone else
+                {tr("share.sendAnother")}
               </Button>
               <Button variant="contained" sx={{ borderRadius: 999, px: 4 }} onClick={() => setOpen(false)}>
-                Done
+                {tr("common.done")}
               </Button>
             </Box>
           </DialogContent>

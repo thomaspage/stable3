@@ -1,11 +1,13 @@
 import Header from "components/Header";
 import { Box, Button, Container, PaletteMode } from "@mui/material";
+import { useTranslation } from "react-i18next";
 import GetNotifiedButton from "components/GetNotified";
 import { NotFoundContainer, NotFoundTitle, NotFoundBody, NotFoundCard } from "./NotFound.styles";
 import { PAGE_TITLES, usePageTitle } from "../../hooks/usePageTitle";
 
 const NotFound = ({ setMode }: { setMode?: (mode: PaletteMode) => void }) => {
-  usePageTitle(PAGE_TITLES.notFound);
+  const { t } = useTranslation();
+  usePageTitle(PAGE_TITLES.notFound());
 
   return (
     <>
@@ -17,10 +19,11 @@ const NotFound = ({ setMode }: { setMode?: (mode: PaletteMode) => void }) => {
       <Container maxWidth="lg">
         <NotFoundContainer>
           <NotFoundCard>
-            <NotFoundTitle variant="h4" variantMapping={{ h4: "h1" }}>Sorry :( <p>This link does not exist</p></NotFoundTitle>
+            <NotFoundTitle variant="h4" variantMapping={{ h4: "h1" }}>
+              {t("notFound.sorry")} <p>{t("notFound.title")}</p>
+            </NotFoundTitle>
             <NotFoundBody>
-              Sorry, we couldn't find the page you were looking for. <p>Let's get you back on track, visit the
-              listings page to continue.</p>
+              {t("notFound.body1")} <p>{t("notFound.body2")}</p>
             </NotFoundBody>
 
             <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap" }}>
@@ -30,7 +33,7 @@ const NotFound = ({ setMode }: { setMode?: (mode: PaletteMode) => void }) => {
                 size="large"
                 href="/listings"
               >
-                View Listings
+                {t("notFound.viewListings")}
               </Button>
               <GetNotifiedButton source="404-page" variant="outlined" size="large" />
             </Box>

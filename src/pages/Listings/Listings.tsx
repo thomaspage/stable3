@@ -93,7 +93,7 @@ const LISTINGS_QUERY = gql`
         city
         bathrooms
         bedrooms
-        title
+        title(locale: "en") # the address: the same in every language
         squareFootage
         price
         rented
@@ -106,7 +106,7 @@ const LISTINGS_QUERY = gql`
             sys {
               id
             }
-            title
+            title(locale: "en") # the address: the same in every language
             description
             url
           }
@@ -143,7 +143,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   // Phones held sideways (short, wide screen): two cards per row.
   const phoneSideways = useMediaQuery(MEDIA_SHORT_QUERY);
 
-  usePageTitle(PAGE_TITLES.listings);
+  usePageTitle(PAGE_TITLES.listings());
 
   // Visitor statistics: what people filter on (bedrooms, budget, area…). Sent once they
   // stop adjusting for 1.5 s, so dragging a price doesn't send dozens of events.
@@ -365,11 +365,11 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   // Filters (slider icon) and List/Map switch.
   const viewControls = (
     <>
-      <Tooltip title={filtersActive ? "Filters (on)" : "Filters"}>
+      <Tooltip title={filtersActive ? t("listings.filtersOn") : t("listings.filters")}>
         <Button
           variant="outlined"
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-          aria-label="Filters"
+          aria-label={t("listings.filters")}
           aria-pressed={isSidebarOpen}
           sx={{
             height: 40,
@@ -388,11 +388,11 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         onChange={handleViewChange}
         sx={{ "& .MuiToggleButton-root": { height: 40, px: 1.5, gap: 0.75, textTransform: "none", fontWeight: 700 } }}
       >
-        <ToggleButton value="list" aria-label="List view">
-          <ListIcon fontSize="small" /> List
+        <ToggleButton value="list" aria-label={t("listings.listView")}>
+          <ListIcon fontSize="small" /> {t("listings.list")}
         </ToggleButton>
-        <ToggleButton value="map" aria-label="Map view">
-          <MapIcon fontSize="small" /> Map
+        <ToggleButton value="map" aria-label={t("listings.mapView")}>
+          <MapIcon fontSize="small" /> {t("listings.map")}
         </ToggleButton>
       </ToggleButtonGroup>
     </>
@@ -433,13 +433,13 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           "& .MuiToggleButton-root.Mui-selected": { color: "primary.main" },
         }}
       >
-        <ToggleButton value="list" aria-label="List view">
+        <ToggleButton value="list" aria-label={t("listings.listView")}>
           <ListIcon />
-          List
+          {t("listings.list")}
         </ToggleButton>
-        <ToggleButton value="map" aria-label="Map view">
+        <ToggleButton value="map" aria-label={t("listings.mapView")}>
           <MapIcon />
-          Map
+          {t("listings.map")}
         </ToggleButton>
       </ToggleButtonGroup>
   );
@@ -451,7 +451,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         component="h1"
         sx={{ position: "absolute", width: 1, height: 1, m: -1, p: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 }}
       >
-        Apartments for rent in Gatineau
+        {t("listings.heading")}
       </Box>
       {firstLoad && <LogoLoader fullScreen />}
       {/* Filters and List/Map: in the header's bottom third when its buttons are shown;
@@ -477,10 +477,10 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           <Grid item xs={12}>
             <NotFoundContainer>
               <NotFoundCard>
-                <NotFoundTitle variant="h4">Sorry :( <p>No units match your criterias.</p></NotFoundTitle>
+                <NotFoundTitle variant="h4">{t("notFound.sorry")} <p>{t("listings.noMatch")}</p></NotFoundTitle>
                 <NotFoundBody>
-                  Try adjusting your filters or reset them to see all listings again.
-                  <p>You may contact STABL3 to ask about unlisted options.</p>
+                  {t("listings.noMatchBody1")}
+                  <p>{t("listings.noMatchBody2")}</p>
                 </NotFoundBody>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                   <Button
@@ -489,7 +489,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     size="large"
                     onClick={resetAllFilters}
                   >
-                    Reset Filters
+                    {t("filters.reset")}
                   </Button>
                   <GetNotifiedButton
                     source="no-match-card"
@@ -504,7 +504,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     href={EXTERNAL_URLS.EMAIL}
                     onClick={() => track("Contact Us Clicked", { source: "listings page" })}
                   >
-                    Contact Us
+                    {t("noUnits.contactUs")}
                   </Button>
                 </div>
               </NotFoundCard>
@@ -557,10 +557,10 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                       <Grid item xs={12}>
                         <NotFoundContainer>
                           <NotFoundCard>
-                            <NotFoundTitle variant="h4">Sorry :( <p>No units match your criterias.</p></NotFoundTitle>
+                            <NotFoundTitle variant="h4">{t("notFound.sorry")} <p>{t("listings.noMatch")}</p></NotFoundTitle>
                             <NotFoundBody>
-                              Try adjusting your filters or reset them to see all listings again.
-                              <p>You may contact STABL3 to ask about unlisted options.</p>
+                              {t("listings.noMatchBody1")}
+                              <p>{t("listings.noMatchBody2")}</p>
                             </NotFoundBody>
 
                             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -570,7 +570,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                                 size="large"
                                 onClick={resetAllFilters}
                               >
-                                Reset Filters
+                                {t("filters.reset")}
                               </Button>
 
                               <GetNotifiedButton
@@ -586,7 +586,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                                 href={EXTERNAL_URLS.EMAIL}
                     onClick={() => track("Contact Us Clicked", { source: "listings page" })}
                               >
-                                Contact Us
+                                {t("noUnits.contactUs")}
                               </Button>
                             </div>
                             
@@ -667,7 +667,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           <SidebarHamburger
             open={isSidebarOpen}
             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            aria-label="Close filters"
+            aria-label={t("listings.closeFilters")}
           />
 
           <FiltersContainer>
@@ -680,7 +680,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           size="large"
           active={filtersActive}
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-          aria-label={filtersActive ? "Filters (on)" : "Filters"}
+          aria-label={filtersActive ? t("listings.filtersOn") : t("listings.filters")}
         >
           <Tune fontSize="large" />
         </SidebarButton>
@@ -697,9 +697,9 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         slotProps={{ backdrop: { sx: { backgroundColor: "rgba(0, 0, 0, 0.75)" } } }}
       >
         <DialogTitle sx={{ pb: 0.5, textAlign: "center", fontSize: "1.75rem", fontWeight: 700 }}>
-          Which unit would you like to visit?
-          <Typography variant="h6" color="text.secondary" sx={{ mt: 0.5, fontWeight: 300, textAlign: "center" }}>
-            Select a listing below to continue
+          {t("listings.pickTitle")}
+          <Typography variant="h6" component="p" color="text.secondary" sx={{ mt: 0.5, fontWeight: 300, textAlign: "center" }}>
+            {t("listings.pickSub")}
           </Typography>
         </DialogTitle>
         <DialogContent sx={{ pt: "12px !important" }}>
@@ -708,7 +708,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             if (!available.length) {
               return (
                 <Typography color="text.secondary" sx={{ py: 2, textAlign: "center" }}>
-                  No units are currently available. Try resetting your filters.
+                  {t("listings.pickNone")}
                 </Typography>
               );
             }

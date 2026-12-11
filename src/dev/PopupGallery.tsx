@@ -109,6 +109,8 @@ const Frame = ({ src, title, device, crop }: { src: string; title: string; devic
 const PopupGallery = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   usePageTitle("All pop-ups | STABL3");
   const [device, setDevice] = useState<keyof typeof DEVICES>("phone");
+  // Language of every pop-up (each frame opens with ?lang=…).
+  const [lang, setLang] = useState<"fr" | "en">(() => (localStorage.getItem("stabl3:lang") === "fr" ? "fr" : "en"));
   const [theme, setTheme] = useState<PaletteMode>(() => (localStorage.getItem("mode") === "dark" ? "dark" : "light"));
   const { data } = useQuery(UNITS_QUERY);
   const items: any[] = data?.listingCollection?.items?.filter(Boolean) ?? [];
@@ -126,6 +128,10 @@ const PopupGallery = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => 
             “Show again” brings it back.
           </Typography>
         </Box>
+        <ToggleButtonGroup size="small" exclusive value={lang} onChange={(_, v) => v && setLang(v)} color="primary">
+          <ToggleButton value="fr">Français</ToggleButton>
+          <ToggleButton value="en">English</ToggleButton>
+        </ToggleButtonGroup>
         <ToggleButtonGroup size="small" exclusive value={device} onChange={(_, v) => v && setDevice(v)} color="primary">
           <ToggleButton value="phone">Phone</ToggleButton>
           <ToggleButton value="computer">Computer</ToggleButton>
@@ -149,7 +155,8 @@ const PopupGallery = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => 
 
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 3, alignItems: "flex-start" }}>
         {POPUPS.map((p) => {
-          const src = p.render ? `/test/popup?show=${p.id}` : p.page?.(unit);
+          const page = p.render ? `/test/popup?show=${p.id}` : p.page?.(unit);
+          const src = page && page + (page.includes("?") ? "&" : "?") + `lang=${lang}`;
           return (
             <Box key={p.id}>
               <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>
@@ -157,7 +164,7 @@ const PopupGallery = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => 
               </Typography>
               {src ? (
                 <Frame
-                  key={`${p.id}-${device}`}
+                  key={`${p.id}-${device}-${lang}`}
                   src={src}
                   title={`${p.group}: ${p.label}`}
                   device={device}

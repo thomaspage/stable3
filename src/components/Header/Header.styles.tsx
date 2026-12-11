@@ -77,7 +77,15 @@ const STABL3_MIDDLE = (241 + 530) / 2 / 724;
 /** Phones: large burger, its middle on the middle of "STABL3" (logo and burger top-aligned). */
 const BURGER_PHONE = 72;
 const BURGER_ICON_PHONE = 56;
-const BURGER_TOP_PHONE = Math.round(LOGO_HEIGHT_PHONE * STABL3_MIDDLE - BURGER_PHONE / 2);
+
+/**
+ * Phones: the logo's height. 88 px, a little smaller on narrow phones (under ~360 px wide) so
+ * the language button and the burger always fit beside it: the screen width minus the side
+ * margins (2 × 16), the burger (72, 15 of it pulled into the margin), the language button (40,
+ * plus 2 px before the burger) and 16 px of air between the logo and the button.
+ */
+const PHONE_LOGO_HEIGHT = `clamp(60px, calc((100vw - 147px) / ${LOGO_RATIO.toFixed(4)}), ${LOGO_HEIGHT_PHONE}px)`;
+const BURGER_TOP_PHONE = `calc(${PHONE_LOGO_HEIGHT} * ${STABL3_MIDDLE.toFixed(4)} - ${BURGER_PHONE / 2}px)`;
 
 /** Landscape phones: smaller burger to match the slim header. */
 const BURGER_SHORT = 56;
@@ -102,16 +110,16 @@ export const RightColumn = styled("div")(({ theme }) => ({
   alignSelf: "stretch",
   justifyContent: "center",
   flexShrink: 0,
-  // Same breathing room on the right as the logo has on the left.
-  marginRight: 16,
+  // Right edge on the content's right edge (the listings), on every screen: the last icon or
+  // "ENG" ends exactly where the listings do. (Pages inside a container, e.g. a unit's page,
+  // set their own 8 px inset: see HeaderContainer.)
+  marginRight: 0,
 
   // With a row under the buttons (listings page): computers split the logo's height,
   // 2/3 buttons and 1/3 row. Tablets (smaller logo) stack the two with a clear gap instead.
   "&.with-below .header-options": { flex: "2 1 0", padding: "0 0 0 20px" },
   "&.with-below .header-below": { flex: "1 1 0" },
   [theme.breakpoints.down("md")]: {
-    // Right edge lined up with the content's right edge, like the logo on the left.
-    marginRight: 0,
     "&.with-below": { gap: 14 },
     "&.with-below .header-options, &.with-below .header-below": { flex: "none" },
     // Slimmer buttons, so they fit beside the logo on more tablets.
@@ -142,6 +150,9 @@ export const RightColumn = styled("div")(({ theme }) => ({
     "& .header-options .MuiIconButton-root": {
       width: 44,
       height: 44,
+      // The language button's "ENG" / "FRA" shrinks with the icons, so its letters end on the
+      // content's right edge like the icons do (not past it, toward the phone's corner).
+      fontSize: "0.875rem",
       "& .MuiSvgIcon-root": { fontSize: 28 },
     },
   },
@@ -189,7 +200,7 @@ export const Logo = styled("img")(({ theme }) => ({
   },
 
   [theme.breakpoints.down("sm")]: {
-    height: LOGO_HEIGHT_PHONE,
+    height: PHONE_LOGO_HEIGHT,
     marginLeft: 0,
   },
 
@@ -252,6 +263,22 @@ export const BellButton = styled(IconButton)(({ theme }) => ({
  */
 const burgerPull = (button: number, icon: number) => -((button - icon) / 2 + (icon * 3) / 24);
 
+/**
+ * The language button beside the burger. Same top nudge as the burger, so the two share one
+ * middle line. The burger's own left margin is dropped, so "ENG" sits about 23 px from the
+ * burger's lines: it reads as part of the burger's group, with any extra room going between it
+ * and the logo.
+ */
+export const BurgerSideSlot = styled("span")(({ theme }) => ({
+  display: "inline-flex",
+  marginLeft: 16, // the least air between the logo and the button
+  marginRight: 2,
+  "& + .header-burger": { marginLeft: 0 },
+  [theme.breakpoints.between("sm", "md")]: { marginTop: stabl3Nudge(LOGO_HEIGHT_TABLET), marginRight: -9 },
+  [theme.breakpoints.down("sm")]: { marginTop: BURGER_TOP_PHONE, marginRight: 2 },
+  [MEDIA_SHORT]: { marginTop: stabl3Nudge(LOGO_HEIGHT_SHORT), marginRight: 4 },
+}));
+
 /** Burger: only shown when the header's buttons don't fit next to the logo. */
 export const MobileMenuButton = styled(IconButton)(({ theme }) => ({
   display: "flex",
@@ -309,10 +336,12 @@ export const MobileMenuButton = styled(IconButton)(({ theme }) => ({
   },
 }));
 
+/** Phone menu: the language and X on top, then one full-width button per line, then light/dark. */
 export const MobileDrawerContent = styled("div")(({theme}) => ({
   display: "flex",
   flexDirection: "column",
-  gap: 20,
+  gap: 12,
   padding: 20,
-  minWidth: 250,
+  width: 280,
+  maxWidth: "86vw",
 }))

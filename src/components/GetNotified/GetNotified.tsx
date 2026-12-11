@@ -20,9 +20,8 @@ import { EXTERNAL_URLS } from "../../constants";
 import { track } from "../../analytics";
 import SpamWarning from "../SpamWarning";
 
-// Keep in sync with CONSENT_TEXT in backend/get-notified/Code.gs (CASL consent record).
-const CONSENT_TEXT =
-  "I agree to receive emails from STABL3 when a unit becomes available. I can unsubscribe at any time.";
+// The consent sentence ("I agree to receive emails…") is notify.consent in src/locale/*.json.
+// Keep the English one in sync with CONSENT_TEXT in backend/get-notified/Code.gs (CASL record).
 
 const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
@@ -49,14 +48,14 @@ type GetNotifiedButtonProps = Omit<ButtonProps, "onClick" | "href"> & {
  */
 const GetNotifiedButton = ({
   source,
-  label = "Get Notified",
+  label,
   openOnLoad = false,
   hideButton = false,
   renderButton,
   preview,
   ...buttonProps
 }: GetNotifiedButtonProps) => {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const [open, setOpen] = useState(openOnLoad || !!preview);
   const [email, setEmail] = useState(preview?.email ?? "");
   const [emailTouched, setEmailTouched] = useState(false);
@@ -93,7 +92,7 @@ const GetNotifiedButton = ({
     // Backend not configured yet: fall back to a pre-filled email to STABL3.
     if (!notifyApi) {
       const subject = "Notify me when a unit becomes available";
-      const body = `Hi STABL3,\n\nPlease email me at ${trimmedEmail} when a unit becomes available.\n\n${CONSENT_TEXT}`;
+      const body = `Hi STABL3,\n\nPlease email me at ${trimmedEmail} when a unit becomes available.\n\n${t("notify.consent")}`;
       // Not "subscribed" yet: they still have to send the email, so just close.
       window.location.href = `${EXTERNAL_URLS.EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
       setOpen(false);
@@ -112,7 +111,7 @@ const GetNotifiedButton = ({
           email: trimmedEmail,
           consent: true,
           source,
-          language: i18n.language,
+          language: i18n.resolvedLanguage === "fr" ? "fr" : "en",
           website,
         }),
       });
@@ -135,7 +134,7 @@ const GetNotifiedButton = ({
           renderButton(handleOpen)
         ) : (
           <Button startIcon={<NotificationsActive />} {...buttonProps} onClick={handleOpen}>
-            {label}
+            {label ?? t("notify.button")}
           </Button>
         ))}
 
@@ -148,7 +147,7 @@ const GetNotifiedButton = ({
         slotProps={{ backdrop: { sx: { backgroundColor: "rgba(0, 0, 0, 0.75)" } } }}
       >
         <IconButton
-          aria-label="Close"
+          aria-label={t("common.close")}
           onClick={() => setOpen(false)}
           sx={{ position: "absolute", top: 8, right: 8 }}
         >
@@ -159,35 +158,34 @@ const GetNotifiedButton = ({
           <DialogContent sx={{ textAlign: "center", pt: 5, pb: 4 }}>
             <CheckCircleOutline color="primary" sx={{ fontSize: 56 }} />
             <Typography variant="h5" fontWeight={700} sx={{ mt: 1 }}>
-              You're on the list!
+              {t("notify.successTitle")}
             </Typography>
             <Typography color="text.secondary" sx={{ mt: 1 }}>
-              We'll email <strong>{email.trim()}</strong> as soon as a unit becomes available.
-              You can unsubscribe at any time from any of our emails.
+              {t("notify.successBefore")}<strong>{email.trim()}</strong>{t("notify.successAfter")}
             </Typography>
-            <SpamWarning>Check there for our welcome email and mark it as “Safe”.</SpamWarning>
+            <SpamWarning>{t("spam.welcome")}</SpamWarning>
             <Button
               variant="contained"
               sx={{ mt: 3, borderRadius: 999, px: 4 }}
               onClick={() => setOpen(false)}
             >
-              Done
+              {t("common.done")}
             </Button>
           </DialogContent>
         ) : (
           <>
             <DialogTitle sx={{ textAlign: "center", fontSize: "1.5rem", fontWeight: 700, pt: 4, pb: 0.5 }}>
-              Get notified of new units
+              {t("notify.title")}
             </DialogTitle>
             <DialogContent>
               <Typography color="text.secondary" sx={{ textAlign: "center", mb: 2 }}>
-                Leave your email and we'll let you know as soon as a unit becomes available.
+                {t("notify.intro")}
               </Typography>
 
               <Box component="form" noValidate onSubmit={handleSubmit}>
                 <TextField
                   type="email"
-                  label="Email"
+                  label={t("common.email")}
                   autoComplete="email"
                   fullWidth
                   autoFocus
@@ -195,7 +193,7 @@ const GetNotifiedButton = ({
                   onChange={(e) => setEmail(e.target.value)}
                   onBlur={() => setEmailTouched(true)}
                   error={emailInvalid}
-                  helperText={emailInvalid ? "Please enter a valid e-mail address." : undefined}
+                  helperText={emailInvalid ? t("common.invalidEmail") : undefined}
                   sx={{ mt: 1 }}
                 />
 
@@ -225,15 +223,14 @@ const GetNotifiedButton = ({
                   }
                   label={
                     <Typography variant="body2" color={consentMissing ? "error" : "text.secondary"}>
-                      {CONSENT_TEXT}
+                      {t("notify.consent")}
                     </Typography>
                   }
                 />
 
                 {status === "error" && (
                   <Typography variant="body2" color="error" sx={{ mt: 1.5, textAlign: "center" }}>
-                    Sorry, something went wrong. Please try again, or{" "}
-                    <Link href={EXTERNAL_URLS.EMAIL}>contact us</Link>.
+                    {t("notify.errorBefore")}{" "}                    <Link href={EXTERNAL_URLS.EMAIL}>{t("notify.errorLink")}</Link>.
                   </Typography>
                 )}
 
@@ -246,7 +243,7 @@ const GetNotifiedButton = ({
                     startIcon={status === "submitting" ? <CircularProgress size={18} color="inherit" /> : <NotificationsActive />}
                     sx={{ borderRadius: 999, px: 4 }}
                   >
-                    Notify Me
+                    {t("notify.submit")}
                   </Button>
                 </Box>
               </Box>
