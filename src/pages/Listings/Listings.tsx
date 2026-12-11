@@ -40,7 +40,7 @@ import CardDetails from "./Tile/CardDetails";
 import { Feature } from "../../components/Map/Map.types";
 import Filters from "./Filters";
 import { FilterOptions, FilterTypes } from "./Filters/Fitlers.types";
-import { Tune, Help } from "@mui/icons-material";
+import { Tune, MailOutline } from "@mui/icons-material";
 import Header from "components/Header";
 import { useLocation, useNavigate } from "react-router-dom";
 import { formatDateWithOrdinal, photoUrl } from "../../utils";
@@ -399,7 +399,8 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   };
 
   // "No units match your criteria" (filters set, nothing found), in the list and the map:
-  // the message, Reset filters (the main action), then the two side actions on a line below.
+  // the message, then Reset filters (main) and Get notified (side action) side by side,
+  // centred, and Contact us below as a quiet text link (same as on a unit's page).
   const noMatchCard = (
     <NotFoundContainer>
       <NotFoundCard>
@@ -407,24 +408,23 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         <NotFoundBody>
           {t("listings.noMatchBody1")} {t("listings.noMatchBody2")}
         </NotFoundBody>
-        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1.5 }}>
-          <Button variant="contained" color="primary" size="large" onClick={resetAllFilters} sx={{ borderRadius: 999, px: 3 }}>
-            {t("filters.reset")}
-          </Button>
-          <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap" }}>
-            {/* Side actions: orange outline, pill shape, icon. */}
-            <GetNotifiedButton source="no-match-card" variant="outlined" sx={{ borderRadius: 999, px: 2.5 }} />
-            <Button
-              startIcon={<Help />}
-              variant="outlined"
-              color="primary"
-              sx={{ borderRadius: 999, px: 2.5 }}
-              href={EXTERNAL_URLS.EMAIL}
-              onClick={() => track("Contact Us Clicked", { source: "listings page" })}
-            >
-              {t("noUnits.contactUs")}
+        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}>
+          <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+            <Button variant="contained" color="primary" disableElevation onClick={resetAllFilters} sx={{ borderRadius: 999, px: 3 }}>
+              {t("filters.reset")}
             </Button>
+            {/* Side action: orange outline, pill shape, icon. */}
+            <GetNotifiedButton source="no-match-card" variant="outlined" sx={{ borderRadius: 999, px: 2.5 }} />
           </Box>
+          <Button
+            variant="text"
+            startIcon={<MailOutline />}
+            href={EXTERNAL_URLS.EMAIL}
+            onClick={() => track("Contact Us Clicked", { source: "listings page" })}
+            sx={{ fontWeight: 700, textTransform: "none", fontSize: "1rem" }}
+          >
+            {t("listing.contactUs")}
+          </Button>
         </Box>
       </NotFoundCard>
     </NotFoundContainer>
