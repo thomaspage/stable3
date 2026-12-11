@@ -121,6 +121,22 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     });
     if (zoomOnly) map.current.touchZoomRotate.disableRotation();
 
+    // The map library fades markers through its "fog", and can throw while that fog isn't
+    // ready yet (seen when the window is resized while the map is loading): "Cannot read
+    // properties of undefined (reading 'get')". These maps have no fog, so a failed lookup
+    // counts as "no fog" instead of an error.
+    const lib = map.current as any;
+    if (typeof lib._queryFogOpacity === "function") {
+      const queryFogOpacity = lib._queryFogOpacity.bind(lib);
+      lib._queryFogOpacity = (...args: unknown[]) => {
+        try {
+          return queryFogOpacity(...args);
+        } catch {
+          return 0;
+        }
+      };
+    }
+
     // Close popup when clicking on the map (outside a marker)
     const handleMapClick = (e: any) => {
       // If the click originated from inside a marker element, ignore it so marker clicks can open popups
@@ -353,6 +369,15 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
       feature.squareFootage && { icon: SpaceDashboardOutlined, text: `${feature.squareFootage} ${t("common.sqft")}` },
     ].filter(Boolean) as { icon: typeof BedOutlined; text: string }[];
 
+    const detailsButton = (
+      <Link to={link} style={{ textDecoration: "none" }}>
+        <Button variant="outlined" size="small" sx={{ borderRadius: "999px", px: 1.5, py: 0.25 }}>
+          <Typography variant="button" sx={{ fontSize: 13, mr: 0.75 }}>{t("map.details")}</Typography>
+          <ArrowForward sx={{ fontSize: 18 }} />
+        </Button>
+      </Link>
+    );
+
     const details = (
       <>
         {/* One line: upright, sized to the card's width (fits the longest title allowed);
@@ -398,12 +423,8 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
             ))}
           </Box>
         )}
-        <Link to={link} style={{ textDecoration: "none" }}>
-          <Button variant="outlined" size="small" sx={{ borderRadius: "999px", px: 1.5, py: 0.25 }}>
-            <Typography variant="button" sx={{ fontSize: 13, mr: 0.75 }}>{t("map.details")}</Typography>
-            <ArrowForward sx={{ fontSize: 18 }} />
-          </Button>
-        </Link>
+        {/* Sideways, the button is pinned to the bottom of the details column instead. */}
+        {!sideways && detailsButton}
       </>
     );
 
@@ -425,8 +446,11 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     // left, price on the right. Upright: photos on top, details centred under them. No close
     // button: a tap on the map closes the pop-up.
     return sideways ? (
-      <Paper elevation={2} sx={{ position: "relative", display: "flex", alignItems: "center", gap: 1.5, p: 1, pr: 1.5, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", borderRadius: "12px" }}>
-        <Box sx={{ width: SIDEWAYS_PHOTO_WIDTH, flexShrink: 0 }}>{photos}</Box>
+      // The details column is as tall as the photos: date pinned top left, price top right,
+      // "Voir le logement" pinned at the bottom centre, title and facts centred in between.
+      // They stay put whatever the length of the text.
+      <Paper elevation={2} sx={{ position: "relative", display: "flex", alignItems: "stretch", gap: 1.5, p: 1, pr: 1.5, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", borderRadius: "12px" }}>
+        <Box sx={{ width: SIDEWAYS_PHOTO_WIDTH, flexShrink: 0, alignSelf: "center" }}>{photos}</Box>
         <Box
           sx={{
             width: columnW,
@@ -435,18 +459,18 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
+            justifyContent: "space-between",
             gap: 1,
           }}
         >
-          {(available || feature.price) && (
-            <Box sx={{ alignSelf: "stretch", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
-              {available ? <PhotoBadge>{available}</PhotoBadge> : <span />}
-              {price && <PhotoBadge>{price}</PhotoBadge>}
-            </Box>
-          )}
+          <Box sx={{ alignSelf: "stretch", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1, minHeight: 22 }}>
+            {available ? <PhotoBadge>{available}</PhotoBadge> : <span />}
+            {price && <PhotoBadge>{price}</PhotoBadge>}
+          </Box>
           <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75 }}>
             {details}
           </Box>
+          {detailsButton}
         </Box>
       </Paper>
     ) : (

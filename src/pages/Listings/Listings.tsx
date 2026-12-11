@@ -315,6 +315,20 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   // under the fixed header). We measure where the scrolling listings area
   // starts and the card's height, then pin the card's center to mid-screen.
   const viewRef = useRef<HTMLDivElement>(null);
+  // Width of the listings area's scroll bar (0 with overlay scroll bars, e.g. phones), so the
+  // header's right side can line up with the cards instead of the window's edge.
+  const [scrollbarWidth, setScrollbarWidth] = useState(0);
+  useEffect(() => {
+    const el = viewRef.current;
+    if (!el) return;
+    const update = () => setScrollbarWidth(Math.max(0, el.offsetWidth - el.clientWidth));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    // The scroll bar appears when the content grows taller than the area, too.
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [view]);
   const noUnitsCardRef = useRef<HTMLDivElement>(null);
   const [noUnitsTop, setNoUnitsTop] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -473,6 +487,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         onBookVisit={() => setBookDialogOpen(true)}
         belowOptions={viewControls}
         onCollapsedChange={setHeaderCollapsed}
+        rightInset={isSidebarOpen ? 0 : scrollbarWidth}
       />
 
       <ViewContainer>
@@ -509,10 +524,13 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     size="large"
                   />
 
-                  <Button 
-                    startIcon={<Help />} 
-                    variant="outlined" 
+                  <Button
+                    startIcon={<Help />}
+                    variant="outlined"
+                    color="primary"
                     size="large"
+                    // Side action: orange outline, pill shape, icon.
+                    sx={{ borderRadius: 999, px: 3 }}
                     href={EXTERNAL_URLS.EMAIL}
                     onClick={() => track("Contact Us Clicked", { source: "listings page" })}
                   >
@@ -591,10 +609,13 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                                 size="large"
                               />
 
-                              <Button 
-                                startIcon={<Help />} 
-                                variant="outlined" 
+                              <Button
+                                startIcon={<Help />}
+                                variant="outlined"
+                                color="primary"
                                 size="large"
+                                // Side action: orange outline, pill shape, icon.
+                                sx={{ borderRadius: 999, px: 3 }}
                                 href={EXTERNAL_URLS.EMAIL}
                     onClick={() => track("Contact Us Clicked", { source: "listings page" })}
                               >

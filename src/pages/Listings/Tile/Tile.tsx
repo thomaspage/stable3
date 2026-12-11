@@ -159,6 +159,7 @@ const Tile = ({
           bathrooms={bathrooms}
           squareFootage={squareFootage}
           price={rented ? undefined : price}
+          ghostPrice={rented ? price : undefined}
           description={description}
         />
       </TileInner>

@@ -45,6 +45,7 @@ const Header = ({
   onBookVisit,
   belowOptions,
   onCollapsedChange,
+  rightInset,
 }: {
   setMode?: (mode: PaletteMode) => void;
   /** Inside a page container (a unit's page, Book a visit, 404): lines up with its edges. */
@@ -62,6 +63,11 @@ const Header = ({
    * show what was in belowOptions somewhere else (the listings page floats List / Map).
    */
   onCollapsedChange?: (collapsed: boolean) => void;
+  /**
+   * Pushes the right side in by this many px: the width of the listings area's scroll bar, so
+   * the last button lines up with the cards' right edge (which stops at the scroll bar).
+   */
+  rightInset?: number;
 }) => {
   const theme = useTheme();
   const { t, i18n } = useTranslation();
@@ -201,6 +207,7 @@ const Header = ({
           but hidden while the burger is shown, so it can be measured. */}
       <RightColumn
         ref={rightRef}
+        style={rightInset ? { marginRight: rightInset } : undefined}
         className={["header-right", belowOptions && "with-below", collapsed && "measuring", tight && "tight"].filter(Boolean).join(" ")}
         aria-hidden={collapsed || undefined}
       >
@@ -234,7 +241,7 @@ const Header = ({
       {/* Burger (when the buttons don't fit), with the language right beside it (one tap,
           without opening the menu). */}
       {collapsed && (
-        <span style={{ display: "inline-flex", alignItems: "center" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", marginRight: rightInset || undefined }}>
         <BurgerSideSlot>
           <LanguageSwitch place="bar" />
         </BurgerSideSlot>
