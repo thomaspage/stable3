@@ -148,7 +148,8 @@ function unitPage(template, l) {
     l.rented ? 'Rented' : availability(l.availableDate),
   ].filter(Boolean).join(' · ');
   const description = [facts, l.shortKeyDescription].filter(Boolean).join(' — ');
-  const img = l.imagesCollection?.items?.[0]?.url;
+  // First photo that exists (a link to an unpublished photo comes back empty).
+  const img = l.imagesCollection?.items?.find(Boolean)?.url;
   const image = img ? `${img.startsWith('//') ? 'https:' + img : img}?w=1200&h=630&fit=fill&fm=jpg&q=80` : null;
 
   // Same browser-tab title as the site shows (src/hooks/usePageTitle.ts).
@@ -202,7 +203,7 @@ function write(rel, html) {
   }
   const query =
     '{ listingCollection(limit: 500) { items { sys { id publishedAt } title price bedrooms bathrooms squareFootage city ' +
-    'location { lat lon } rented availableDate shortKeyDescription imagesCollection(limit: 1) { items { url } } } } }';
+    'location { lat lon } rented availableDate shortKeyDescription imagesCollection(limit: 10) { items { url } } } } }';
   let items = [];
   try {
     const res = await fetch(

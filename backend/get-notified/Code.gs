@@ -887,7 +887,7 @@ function processOutbox() {
 var LISTING_QUERY =
   'query($id: String!) { listing(id: $id) { sys { id } title: title(locale: "en") price bedrooms bathrooms squareFootage city rented ' +
   'availableDate shortKeyDescription(locale: "en") shortKeyDescriptionFr: shortKeyDescription(locale: "fr") ' +
-  'location { lat lon } imagesCollection(limit: 1) { items { url } } } }';
+  'location { lat lon } imagesCollection(limit: 10) { items { url } } } }';
 
 var ALL_LISTINGS_QUERY = '{ listingCollection(limit: 500) { items { sys { id } title rented } } }';
 
@@ -1557,7 +1557,8 @@ function unitParts_(listing, lang) {
   // French readers land on the French site (?lang=fr); English links stay as they were.
   var url = c.siteUrl + '/listings/' + listing.sys.id;
   var q = lang === 'fr' ? '?lang=fr' : '';
-  var img = listing.imagesCollection && listing.imagesCollection.items && listing.imagesCollection.items[0];
+  // First photo that exists: a link to an unpublished photo comes back empty (null).
+  var img = ((listing.imagesCollection && listing.imagesCollection.items) || []).filter(Boolean)[0];
   var imgUrl = img && img.url ? (img.url.indexOf('//') === 0 ? 'https:' + img.url : img.url) + '?w=1200&fm=jpg&q=80' : '';
   var facts = [
     listing.bedrooms ? listing.bedrooms + ' ' + tx_(lang, 'bed') : '',

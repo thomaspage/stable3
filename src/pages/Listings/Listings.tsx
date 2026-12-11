@@ -733,7 +733,8 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             return (
               <Grid container spacing={2} alignItems="stretch">
                 {available.map((listing: any) => {
-                  const firstImage = listing.imagesCollection?.items?.[0];
+                  // First photo that exists (a link to an unpublished photo comes back empty).
+                  const firstImage = listing.imagesCollection?.items?.find(Boolean);
                   const today = new Date();
                   const availDate = listing.availableDate ? new Date(listing.availableDate) : null;
                   const utcDate = availDate

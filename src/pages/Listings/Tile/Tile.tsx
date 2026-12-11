@@ -1,4 +1,4 @@
-import { Box, Paper, Typography, useTheme, useMediaQuery } from "@mui/material";
+import { Box, Paper, Theme, Typography, useTheme, useMediaQuery } from "@mui/material";
 import ImageCarousel from "../../../components/ImageCarousel";
 import {
   AvailabilityBadge,
@@ -58,6 +58,7 @@ const Tile = ({
 
   const theme = useTheme();
   const showPreviewsForScreen = useMediaQuery(theme.breakpoints.down('md'));
+  const singlePhotoRow = showPreviewsForScreen && images.length === 1;
 
   // ── Virtual Visit badge — easy-tweak knobs ──
   // Vertical position from the bottom of the image wrapper (in px). Higher = badge sits higher.
@@ -87,7 +88,22 @@ const Tile = ({
           }}
         >
           <Link to={`/listings/${id}`}>
-            <Paper elevation={3} sx={{ borderRadius: 3, overflow: "hidden" }}>
+            <Paper
+              elevation={3}
+              sx={{
+                borderRadius: 3,
+                overflow: "hidden",
+                // One photo only (thumbnails shown on phones and tablets): the card keeps its
+                // frame and shadow around an empty, see-through row the height of the
+                // thumbnails, so its text lines up with its neighbours'.
+                // (The edge is drawn inside, so the card stays exactly the size of the others.)
+                ...(singlePhotoRow && {
+                  bgcolor: "transparent",
+                  backgroundImage: "none",
+                  boxShadow: (t: Theme) => `${t.shadows[3]}, inset 0 0 0 1px ${t.palette.divider}`,
+                }),
+              }}
+            >
               {images.length ? (
                 <ImageCarousel
                   images={images}
@@ -101,6 +117,7 @@ const Tile = ({
               ) : (
                 <NoPhotography />
               )}
+              {singlePhotoRow && <Box aria-hidden="true" sx={{ height: 70 }} />}
             </Paper>
           </Link>
 
@@ -131,7 +148,7 @@ const Tile = ({
                 position: "absolute",
                 // On screens that show the carousel preview thumbnails (md
                 // and below), the badge sits just above them.
-                bottom: { xs: images.length > 1 ? virtualVisitBottomMobile : virtualVisitBottomDesktop, md: virtualVisitBottomDesktop },
+                bottom: { xs: virtualVisitBottomMobile, md: virtualVisitBottomDesktop },
                 right: 10,
                 zIndex: 5,
                 display: "flex",
@@ -156,10 +173,6 @@ const Tile = ({
             </Box>
           )}
         </Box>
-
-        {/* One photo only (thumbnails shown on phones and tablets): empty, see-through space the
-            height of the thumbnail row, so this card's text lines up with its neighbours'. */}
-        {showPreviewsForScreen && images.length === 1 && <Box aria-hidden="true" sx={{ height: 70 }} />}
 
         <TileContent>
           {title && (
