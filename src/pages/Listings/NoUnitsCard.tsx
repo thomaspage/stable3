@@ -1,9 +1,7 @@
-import { alpha, Box, Button, Grow, Paper, Typography } from "@mui/material";
-import { MailOutline } from "@mui/icons-material";
+import { alpha, Box, Grow, Paper, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import GetNotifiedButton from "../../components/GetNotified";
-import { EXTERNAL_URLS } from "../../constants";
-import { track } from "../../analytics";
+import ContactLink from "../../components/ContactLink";
 
 /**
  * Floating "Sorry, no units are currently available" card (always shown, not dismissible) on
@@ -43,15 +41,7 @@ const NoUnitsCard = () => {
           <GetNotifiedButton source="no-units-card" variant="contained" sx={{ borderRadius: 999, px: 3 }} />
           {/* Contact us: a quiet text link with the mail icon (same as on a unit's page), on the
               same line as the alert, which stays the main, filled action. */}
-          <Button
-            startIcon={<MailOutline />}
-            variant="text"
-            sx={{ fontWeight: 700, textTransform: "none" }}
-            href={EXTERNAL_URLS.EMAIL}
-            onClick={() => track("Contact Us Clicked", { source: "listings page" })}
-          >
-            {t("noUnits.contactUs")}
-          </Button>
+          <ContactLink source="no units card" />
         </Box>
       </Paper>
     </Grow>

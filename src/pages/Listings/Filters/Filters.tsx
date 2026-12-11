@@ -1,4 +1,5 @@
 import GetNotifiedButton from "components/GetNotified";
+import ContactLink from "components/ContactLink";
 import {
   Button,
   Divider,
@@ -389,6 +390,8 @@ const Filters = ({ setFilters, options, onClose, wide }: FiltersProps) => {
           variant="outlined"
           sx={{ alignSelf: "center", borderRadius: 999, px: 2.5 }}
         />
+        {/* Or write to us: a quiet text link under it. */}
+        <ContactLink source="filters panel" sx={{ alignSelf: "center" }} />
       </div>
   );
 

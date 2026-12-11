@@ -40,12 +40,12 @@ import CardDetails from "./Tile/CardDetails";
 import { Feature } from "../../components/Map/Map.types";
 import Filters from "./Filters";
 import { FilterOptions, FilterTypes } from "./Filters/Fitlers.types";
-import { Tune, MailOutline } from "@mui/icons-material";
+import { Tune } from "@mui/icons-material";
+import ContactLink from "../../components/ContactLink";
 import Header from "components/Header";
 import { useLocation, useNavigate } from "react-router-dom";
 import { formatDateWithOrdinal, photoUrl } from "../../utils";
 import { useGeocodedLocations } from "../../geocode";
-import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "../../components/GetNotified";
 import NoUnitsCard from "./NoUnitsCard";
 import LogoLoader from "../../components/LogoLoader";
@@ -366,9 +366,10 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
    * Handler for when a map popup/marker is clicked
    * Highlights the corresponding listing in the list view
    */
-  // Cards per row on very wide screens (0 = the usual layout): how many ~496 px cards fit in the
-  // list (its 30 px side margins and the 16 px gaps left out), from 4 up to 6.
-  const WIDE_CARD_MIN = 496;
+  // Cards per row on very wide screens (0 = the usual layout): how many ~600 px cards fit in the
+  // list (its 30 px side margins and the 16 px gaps left out), from 4 up to 6. So a 2560 px
+  // screen shows 4, an ultrawide 3440 px shows 5, and only wider ones (3840 px and up) show 6.
+  const WIDE_CARD_MIN = 600;
   const fitCards = Math.floor((viewWidth - 60 + 16) / (WIDE_CARD_MIN + 16));
   const wideColumns = !phoneSideways && fitCards >= 4 ? Math.min(6, fitCards) : 0;
 
@@ -416,15 +417,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             {/* Side action: orange outline, pill shape, icon. */}
             <GetNotifiedButton source="no-match-card" variant="outlined" sx={{ borderRadius: 999, px: 2.5 }} />
           </Box>
-          <Button
-            variant="text"
-            startIcon={<MailOutline />}
-            href={EXTERNAL_URLS.EMAIL}
-            onClick={() => track("Contact Us Clicked", { source: "listings page" })}
-            sx={{ fontWeight: 700, textTransform: "none", fontSize: "1rem" }}
-          >
-            {t("listing.contactUs")}
-          </Button>
+          <ContactLink source="no match card" sx={{ fontSize: "1rem" }} />
         </Box>
       </NotFoundCard>
     </NotFoundContainer>
@@ -625,8 +618,8 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     )}
                     {/* Between cards: 16 px side by side, 12 px between rows, on every screen.
                         Very wide screens: as many cards per row as fit while each stays at
-                        least ~496 px wide (where its text reaches its largest size): 4, 5,
-                        then 6 at most. Narrower screens: the usual 1 to 4 per row. */}
+                        least ~600 px wide: 4, 5 (ultrawide 3440 px), then 6 at most (3840 px
+                        and wider). Narrower screens: the usual 1 to 4 per row. */}
                     <Grid container columnSpacing={2} rowSpacing={1.5} columns={wideColumns || 12}>
                       {(() => {
                         const ordered = tileListings.slice().reverse();
