@@ -25,20 +25,24 @@ export const Popup = ({ children, lngLat, map }: PopupProps) => {
       .addTo(map);
 
     // Center it: the marker goes half the pop-up's height (plus the gap) below the middle, so
-    // the pop-up's own middle is the map's middle. Measured once it's drawn.
-    const frame = requestAnimationFrame(() => {
-      const height = popup.getElement()?.getBoundingClientRect().height || 0;
-      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    // the pop-up's own middle is the map's middle. (Measured right away: the pop-up is laid out
+    // as soon as it's added.)
+    const height = popup.getElement()?.getBoundingClientRect().height || 0;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const center = () =>
       map.easeTo({
         center: lngLat,
         offset: [0, Math.round(height / 2) + GAP_ABOVE_MARKER],
         duration: reduceMotion ? 0 : 450,
       });
-    });
+    // Not while the map's style is (re)loading (e.g. right after light/dark changes): moving then
+    // trips the map library. It glides as soon as the map is ready.
+    if (map.isStyleLoaded()) center();
+    else map.once("idle", center);
 
     // Cleanup: remove popup when component unmounts or dependencies change
     return () => {
-      cancelAnimationFrame(frame);
+      map.off("idle", center);
       popup.remove();
     };
   }, [children, lngLat, map]);

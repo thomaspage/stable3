@@ -9,7 +9,7 @@ import { Link } from "react-router-dom";
 import { formatCurrency, formatDateWithOrdinal } from "../../utils";
 import PlayArrow from "@mui/icons-material/PlayArrow";
 import { useTranslation } from "react-i18next";
-import { Paper, Typography, useTheme, Box, Button, ButtonGroup } from "@mui/material";
+import { Paper, Typography, useTheme, Box, Button, ButtonGroup, useMediaQuery } from "@mui/material";
 import Add from "@mui/icons-material/Add";
 import Remove from "@mui/icons-material/Remove";
 import ArrowForward from '@mui/icons-material/ArrowForward';
@@ -25,9 +25,9 @@ import { track } from "../../analytics";
 // set here rather than when the site starts.
 mapboxgl.accessToken = process.env.REACT_APP_MAPBOX_TOKEN || "";
 
-// Phones held sideways: little height, so the unit's pop-up is a compact card, photo on the
-// left and the details on the right (same breakpoint as the header's slim version).
-const SHORT = "@media (orientation: landscape) and (max-height: 500px)";
+// Phones held sideways: little height, so the unit's pop-up is a compact card, the photo filling
+// its left side and the details on the right (same breakpoint as the header's slim version).
+const SHORT_QUERY = "(orientation: landscape) and (max-height: 500px)";
 
 const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = false }: MapProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
@@ -44,6 +44,10 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
   } | null>(null);
 
   const theme = useTheme();
+  // Read when a marker is tapped (the handlers are set up once per set of markers).
+  const compact = useMediaQuery(SHORT_QUERY);
+  const compactRef = useRef(compact);
+  compactRef.current = compact;
 
   const popupRef = useRef(popup);
   const lastMarkerClickRef = useRef<number | null>(null);
@@ -58,7 +62,8 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
 
     map.current = new mapboxgl.Map({
       container: mapContainer.current!,
-      style: "mapbox://styles/mapbox/light-v11",
+      // Light or dark from the start (switching styles later reloads the whole map style).
+      style: `mapbox://styles/mapbox/${theme.palette.mode}-v11`,
       center: DEFAULT_MAP_CENTER,
       zoom: DEFAULT_MAP_ZOOM,
       // zoomOnly: no dragging/rotating; wheel and pinch zoom around the centre (the unit).
@@ -102,10 +107,12 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- zoomOnly is fixed per map
 
-  // Update map style when theme changes (light/dark mode)
+  // Update map style when the theme changes (light/dark mode). Not when the map starts: it
+  // already has the right style, and reloading it then can break markers moving meanwhile.
+  const styleModeRef = useRef(theme.palette.mode);
   useEffect(() => {
-    if (!map.current) return;
-
+    if (!map.current || styleModeRef.current === theme.palette.mode) return;
+    styleModeRef.current = theme.palette.mode;
     map.current.setStyle(`mapbox://styles/mapbox/${theme.palette.mode}-v11`);
   }, [theme.palette.mode]);
 
@@ -198,27 +205,90 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
               : formatDateWithOrdinal({ date: utcDate, language });
         }
 
+        const photo = feature.images?.[0];
+        const compactCard = (
+          <Paper elevation={2} sx={{ display: 'flex', width: 400, maxWidth: 'calc(100vw - 32px)', minHeight: 150, borderRadius: '12px', overflow: 'hidden' }}>
+            {/* The photo: the card's whole left side, cropped to fill it. */}
+            <Box sx={{ position: 'relative', width: 165, flexShrink: 0, bgcolor: 'action.hover' }}>
+              {photo && (
+                <Link to={`/listings/${feature.id}`} style={{ display: 'block', height: '100%' }}>
+                  <img
+                    className="popup-compact-photo"
+                    src={photo.url + (photo.url.includes('?') ? '&' : '?') + 'w=400&fm=jpg&q=75'}
+                    alt={photo.title || feature.title}
+                  />
+                </Link>
+              )}
+              {formattedAvailable && (
+                <Box sx={{ position: 'absolute', top: 8, left: 8, maxWidth: 'calc(100% - 16px)', bgcolor: 'background.paper', opacity: 0.85, px: 0.75, py: 0.25, borderRadius: 1, boxShadow: 1 }}>
+                  <Typography variant='caption' noWrap sx={{ display: 'block', color: 'warning.main', fontWeight: 700, fontSize: '0.72rem' }}>
+                    {formattedAvailable}
+                  </Typography>
+                </Box>
+              )}
+            </Box>
+            {/* The details, left-aligned; room on the right of the title for the close button. */}
+            <Box sx={{ flex: 1, minWidth: 0, py: 1.25, pl: 1.5, pr: 1.25, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 0.75 }}>
+              <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                <Typography
+                  variant="h6"
+                  sx={{
+                    pr: 5,
+                    fontWeight: 700,
+                    fontSize: '1rem',
+                    lineHeight: 1.25,
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {feature.title}
+                </Typography>
+              </Link>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.25, rowGap: 0.25, color: 'text.secondary' }}>
+                {feature.address && (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                    <LocationOnOutlined sx={{ fontSize: 18 }} />
+                    <Typography variant='caption' sx={{ fontSize: '0.85rem' }}>{feature.address}</Typography>
+                  </Box>
+                )}
+                {feature.bedrooms && (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                    <BedOutlined sx={{ fontSize: 18 }} />
+                    <Typography variant='caption' sx={{ fontSize: '0.85rem' }}>{feature.bedrooms}</Typography>
+                  </Box>
+                )}
+                {feature.bathrooms && (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                    <ShowerOutlined sx={{ fontSize: 18 }} />
+                    <Typography variant='caption' sx={{ fontSize: '0.85rem' }}>{feature.bathrooms}</Typography>
+                  </Box>
+                )}
+                {feature.squareFootage && (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                    <SpaceDashboardOutlined sx={{ fontSize: 18 }} />
+                    <Typography variant='caption' sx={{ fontSize: '0.85rem' }}>{feature.squareFootage} {t("common.sqft")}</Typography>
+                  </Box>
+                )}
+              </Box>
+              <Box>
+                <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none' }}>
+                  <Button variant='outlined' size='small' sx={{ borderRadius: '999px', px: 1.5, py: 0.25 }}>
+                    <Typography variant='button' sx={{ fontSize: 13, mr: 0.75 }}>{t("map.details")}</Typography>
+                    <ArrowForward sx={{ fontSize: 18 }} />
+                  </Button>
+                </Link>
+              </Box>
+            </Box>
+          </Paper>
+        );
+
         const popupObj = {
           id: feature.id,
-          content: (
-            <Paper
-              elevation={2}
-              sx={{
-                p: 1.5,
-                maxWidth: { xs: 275, sm: 320, md: 420 },
-                borderRadius: '12px',
-                [SHORT]: {
-                  p: 1,
-                  width: 400,
-                  maxWidth: '100%',
-                  display: 'grid',
-                  gridTemplateColumns: '160px minmax(0, 1fr)',
-                  columnGap: '12px',
-                  alignItems: 'center',
-                },
-              }}
-            >
-              <Box sx={{ position: 'relative', [SHORT]: { gridRow: '1 / span 3' } }}>
+          content: compactRef.current ? compactCard : (
+            <Paper elevation={2} sx={{ p: 1.5, maxWidth: { xs: 275, sm: 320, md: 420 }, borderRadius: '12px' }}>
+              <Box sx={{ position: 'relative' }}>
                 {/* top-left badge with availability */}
                 {formattedAvailable && (
                   <Box sx={{ position: 'absolute', top: 8, left: 8, zIndex: 2, bgcolor: 'background.paper', opacity: 0.75, px: 1, py: 0.5, borderRadius: 1, boxShadow: 1 }}>
@@ -229,10 +299,8 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
                 )}
 
                 {/* top-right badge with price (same styling as availability) */}
-                {/* (Compact card: not on the small photo, where it would run into the date; the price
-                    is on the map marker right below.) */}
                 {feature.price && (
-                  <Box sx={{ [SHORT]: { display: 'none' }, position: 'absolute', top: 8, right: 8, zIndex: 2, bgcolor: 'background.paper', opacity: 0.75, px: 1, py: 0.5, borderRadius: 1, boxShadow: 1 }}>
+                  <Box sx={{ position: 'absolute', top: 8, right: 8, zIndex: 2, bgcolor: 'background.paper', opacity: 0.75, px: 1, py: 0.5, borderRadius: 1, boxShadow: 1 }}>
                     <Typography variant='caption' sx={{ display: 'block', color: 'warning.main', fontWeight: 700, fontSize: '0.8rem' }}>
                       {formatCurrency({ amount: feature.price, language })}
                     </Typography>
@@ -282,15 +350,13 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
                 )}
               </Box>
 
-              {/* (Compact card: room on the right for the pop-up's close button.) */}
-              <Box sx={{ mt: 1, [SHORT]: { mt: 0, pr: 3 } }}>
+              <Box sx={{ mt: 1 }}>
                 <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
                   <Typography
                     variant="h6"
                     sx={{
                       fontWeight: 700,
                       fontSize: '1.3rem',
-                      [SHORT]: { fontSize: '1rem', lineHeight: 1.3 },
                       textAlign: 'center',
                       cursor: 'pointer',
                       '&:hover': { textDecoration: 'underline' },
@@ -300,14 +366,14 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
                   </Typography>
                 </Link>
                 {feature.description && (
-                  <Typography variant="body2" sx={{ mt: 0.5, textAlign: 'center', fontSize: '0.8rem', [SHORT]: { display: 'none' } }}>
+                  <Typography variant="body2" sx={{ mt: 0.5, textAlign: 'center', fontSize: '0.8rem' }}>
                     {feature.description}
                   </Typography>
                 )}
               </Box>
 
               {/* Highlights (optional) */}
-              <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', justifyContent: 'center', mt: 1, [SHORT]: { mt: 0.5, gap: 1 } }}>
+              <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', justifyContent: 'center', mt: 1 }}>
                 {feature.address && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0 }}>
                     <LocationOnOutlined sx={{ fontSize: 22 }} />
@@ -335,7 +401,7 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
               </Box>
 
               {/* Labeled circled button */}
-              <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2, [SHORT]: { mt: 1 } }}>
+              <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
                 <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none' }}>
                   <Button variant='outlined' size='small' sx={{ borderRadius: '999px', px: 2, py: 0.5 }}>
                     <Typography variant='button' sx={{ fontSize: 14, mr: 1 }}>{t("map.details")}</Typography>
