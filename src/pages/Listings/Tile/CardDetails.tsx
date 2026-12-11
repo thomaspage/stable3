@@ -11,12 +11,15 @@ import { fitTitle, TITLE_WIDTH_EM } from "../../../components/unitTitleFit";
 // at most about 19.5 em wide (4-digit size and price, "month" in English), so on narrow cards
 // its size follows the card's width like the title. Up to a 420 px wide text area the sizes
 // stop at 0.95 rem (facts, highlights) and 1.5 rem (title); on wider cards (big screens) all
-// the text grows with the card, in proportion, so nothing wraps differently.
+// the text grows with the card, in proportion, so nothing wraps differently, until a 480 px
+// text area (about a 495 px card): the largest it gets (title ~27 px, facts ~17 px).
 const FACTS_WIDTH_EM = 19.5;
 const GROW_FROM_PX = 420;
+const GROW_UNTIL_PX = 480;
 const grow = (rem: number) => (rem * 16) / GROW_FROM_PX; // px of text per px of card width
-const SMALL_TEXT_SIZE = `max(min(0.95rem, calc(100cqw / ${FACTS_WIDTH_EM})), calc(100cqw * ${grow(0.95).toFixed(4)}))`;
-const TITLE_SIZE = `max(min(1.5rem, calc(100cqw / ${TITLE_WIDTH_EM})), calc(100cqw * ${grow(1.5).toFixed(4)}))`;
+const largest = (rem: number) => (grow(rem) * GROW_UNTIL_PX).toFixed(1);
+const SMALL_TEXT_SIZE = `max(min(0.95rem, calc(100cqw / ${FACTS_WIDTH_EM})), min(${largest(0.95)}px, calc(100cqw * ${grow(0.95).toFixed(4)})))`;
+const TITLE_SIZE = `max(min(1.5rem, calc(100cqw / ${TITLE_WIDTH_EM})), min(${largest(1.5)}px, calc(100cqw * ${grow(1.5).toFixed(4)})))`;
 
 /**
  * The text under a unit's photo, the same everywhere it's shown (listings page cards, the
