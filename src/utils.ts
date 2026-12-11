@@ -113,3 +113,13 @@ export const unitTitle = (title: string | null | undefined, language: string): s
   const text = title || "";
   return language?.startsWith("fr") ? text.replace(/\bUnit(?![A-Za-zÀ-ÿ])/g, "Unité") : text;
 };
+
+let measureCanvas: HTMLCanvasElement | null = null;
+/** Width in px of a line of text in a CSS font (e.g. "italic 500 15px Roboto"). */
+export const measureText = (text: string, font: string): number => {
+  measureCanvas = measureCanvas || document.createElement("canvas");
+  const ctx = measureCanvas.getContext("2d");
+  if (!ctx) return text.length * 8;
+  ctx.font = font;
+  return ctx.measureText(text).width;
+};

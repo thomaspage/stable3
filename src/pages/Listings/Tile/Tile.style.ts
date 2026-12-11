@@ -21,7 +21,7 @@ export const TileContainer = styled('div')<{ $active: boolean}>(
         position: "absolute",
         left: 15,
         right: 15,
-        bottom: 7,
+        bottom: 1,
       },
     }),
 
@@ -60,7 +60,7 @@ export const Description = styled(Typography)({
 });
 
 export const TileContent = styled("div")({
-  padding: "10px 10px 15px 10px",
+  padding: "8px 8px 6px",
   textAlign: "center",
   // The title's size follows this box's width.
   containerType: "inline-size",

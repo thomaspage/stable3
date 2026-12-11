@@ -634,7 +634,8 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                         </Box>
                       </Box>
                     )}
-                    <Grid container spacing={3}>
+                    {/* 16 px between cards (was 24), on every screen. */}
+                    <Grid container spacing={2}>
                       {tileListings
                         .map((listing: any) => {
                           return (
