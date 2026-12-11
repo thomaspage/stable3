@@ -35,7 +35,8 @@ const NotFound = ({ setMode }: { setMode?: (mode: PaletteMode) => void }) => {
               >
                 {t("notFound.viewListings")}
               </Button>
-              <GetNotifiedButton source="404-page" variant="outlined" size="large" />
+              {/* Side action: orange outline, pill shape, icon. */}
+              <GetNotifiedButton source="404-page" variant="outlined" size="large" sx={{ borderRadius: 999, px: 3 }} />
             </Box>
           </NotFoundCard>
         </NotFoundContainer>

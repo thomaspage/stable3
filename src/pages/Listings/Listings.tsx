@@ -318,10 +318,15 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   // Width of the listings area's scroll bar (0 with overlay scroll bars, e.g. phones), so the
   // header's right side can line up with the cards instead of the window's edge.
   const [scrollbarWidth, setScrollbarWidth] = useState(0);
+  // Width of the listings area, for the number of cards per row on very wide screens.
+  const [viewWidth, setViewWidth] = useState(0);
   useEffect(() => {
     const el = viewRef.current;
     if (!el) return;
-    const update = () => setScrollbarWidth(Math.max(0, el.offsetWidth - el.clientWidth));
+    const update = () => {
+      setScrollbarWidth(Math.max(0, el.offsetWidth - el.clientWidth));
+      setViewWidth(el.clientWidth);
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
@@ -361,6 +366,12 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
    * Handler for when a map popup/marker is clicked
    * Highlights the corresponding listing in the list view
    */
+  // Cards per row on very wide screens (0 = the usual layout): how many ~496 px cards fit in the
+  // list (its 30 px side margins and the 16 px gaps left out), from 4 up to 6.
+  const WIDE_CARD_MIN = 496;
+  const fitCards = Math.floor((viewWidth - 60 + 16) / (WIDE_CARD_MIN + 16));
+  const wideColumns = !phoneSideways && fitCards >= 4 ? Math.min(6, fitCards) : 0;
+
   // The logo, clicked while already on this page (e.g. in Map view): back to the List view,
   // filters closed, top of the list. (Coming from another page, the list is shown anyway.)
   useEffect(() => {
@@ -386,6 +397,38 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       track("View Changed", { view: newView });
     }
   };
+
+  // "No units match your criteria" (filters set, nothing found), in the list and the map:
+  // the message, Reset filters (the main action), then the two side actions on a line below.
+  const noMatchCard = (
+    <NotFoundContainer>
+      <NotFoundCard>
+        <NotFoundTitle variant="h4">{t("notFound.sorry")} <p>{t("listings.noMatch")}</p></NotFoundTitle>
+        <NotFoundBody>
+          {t("listings.noMatchBody1")} {t("listings.noMatchBody2")}
+        </NotFoundBody>
+        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1.5 }}>
+          <Button variant="contained" color="primary" size="large" onClick={resetAllFilters} sx={{ borderRadius: 999, px: 3 }}>
+            {t("filters.reset")}
+          </Button>
+          <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap" }}>
+            {/* Side actions: orange outline, pill shape, icon. */}
+            <GetNotifiedButton source="no-match-card" variant="outlined" sx={{ borderRadius: 999, px: 2.5 }} />
+            <Button
+              startIcon={<Help />}
+              variant="outlined"
+              color="primary"
+              sx={{ borderRadius: 999, px: 2.5 }}
+              href={EXTERNAL_URLS.EMAIL}
+              onClick={() => track("Contact Us Clicked", { source: "listings page" })}
+            >
+              {t("noUnits.contactUs")}
+            </Button>
+          </Box>
+        </Box>
+      </NotFoundCard>
+    </NotFoundContainer>
+  );
 
   // Filters (slider icon) and List/Map switch.
   const viewControls = (
@@ -502,43 +545,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       <Tiles>
         <Grid container>
           <Grid item xs={12}>
-            <NotFoundContainer>
-              <NotFoundCard>
-                <NotFoundTitle variant="h4">{t("notFound.sorry")} <p>{t("listings.noMatch")}</p></NotFoundTitle>
-                <NotFoundBody>
-                  {t("listings.noMatchBody1")}
-                  <p>{t("listings.noMatchBody2")}</p>
-                </NotFoundBody>
-                <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Button
-                    variant="contained"
-                    color="primary"
-                    size="large"
-                    onClick={resetAllFilters}
-                  >
-                    {t("filters.reset")}
-                  </Button>
-                  <GetNotifiedButton
-                    source="no-match-card"
-                    variant="outlined"
-                    size="large"
-                  />
-
-                  <Button
-                    startIcon={<Help />}
-                    variant="outlined"
-                    color="primary"
-                    size="large"
-                    // Side action: orange outline, pill shape, icon.
-                    sx={{ borderRadius: 999, px: 3 }}
-                    href={EXTERNAL_URLS.EMAIL}
-                    onClick={() => track("Contact Us Clicked", { source: "listings page" })}
-                  >
-                    {t("noUnits.contactUs")}
-                  </Button>
-                </div>
-              </NotFoundCard>
-            </NotFoundContainer>
+            {noMatchCard}
           </Grid>
         </Grid>
       </Tiles>
@@ -585,46 +592,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                   <Tiles>
                     <Grid container>
                       <Grid item xs={12}>
-                        <NotFoundContainer>
-                          <NotFoundCard>
-                            <NotFoundTitle variant="h4">{t("notFound.sorry")} <p>{t("listings.noMatch")}</p></NotFoundTitle>
-                            <NotFoundBody>
-                              {t("listings.noMatchBody1")}
-                              <p>{t("listings.noMatchBody2")}</p>
-                            </NotFoundBody>
-
-                            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                              <Button
-                                variant="contained"
-                                color="primary"
-                                size="large"
-                                onClick={resetAllFilters}
-                              >
-                                {t("filters.reset")}
-                              </Button>
-
-                              <GetNotifiedButton
-                                source="no-match-card"
-                                variant="outlined"
-                                size="large"
-                              />
-
-                              <Button
-                                startIcon={<Help />}
-                                variant="outlined"
-                                color="primary"
-                                size="large"
-                                // Side action: orange outline, pill shape, icon.
-                                sx={{ borderRadius: 999, px: 3 }}
-                                href={EXTERNAL_URLS.EMAIL}
-                    onClick={() => track("Contact Us Clicked", { source: "listings page" })}
-                              >
-                                {t("noUnits.contactUs")}
-                              </Button>
-                            </div>
-                            
-                          </NotFoundCard>
-                        </NotFoundContainer>
+                        {noMatchCard}
                       </Grid>
                     </Grid>
                   </Tiles>
@@ -655,8 +623,11 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                         </Box>
                       </Box>
                     )}
-                    {/* Between cards: 16 px side by side, 12 px between rows, on every screen. */}
-                    <Grid container columnSpacing={2} rowSpacing={1.5}>
+                    {/* Between cards: 16 px side by side, 12 px between rows, on every screen.
+                        Very wide screens: as many cards per row as fit while each stays at
+                        least ~496 px wide (where its text reaches its largest size): 4, 5,
+                        then 6 at most. Narrower screens: the usual 1 to 4 per row. */}
+                    <Grid container columnSpacing={2} rowSpacing={1.5} columns={wideColumns || 12}>
                       {(() => {
                         const ordered = tileListings.slice().reverse();
                         // The swipe hint: the first two cards that have more than one photo.
@@ -673,10 +644,10 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                               item
                               // Two cards per row from tablets held upright (and phones held
                               // sideways) up; one when the filters panel shares a tablet's width.
-                              xs={phoneSideways ? 6 : 12}
-                              sm={isSidebarOpen && !phoneSideways ? 12 : 6}
-                              md={phoneSideways || isSidebarOpen ? 6 : 4}
-                              xl={isSidebarOpen ? 4 : 3}
+                              xs={wideColumns ? 1 : phoneSideways ? 6 : 12}
+                              sm={wideColumns ? 1 : isSidebarOpen && !phoneSideways ? 12 : 6}
+                              md={wideColumns ? 1 : phoneSideways || isSidebarOpen ? 6 : 4}
+                              xl={wideColumns ? 1 : isSidebarOpen ? 4 : 3}
                               onMouseOver={() => setActiveListingId(null)}
                             >
                               <Tile

@@ -381,12 +381,13 @@ const Filters = ({ setFilters, options, onClose, wide }: FiltersProps) => {
         <Typography color="text.secondary" sx={{ textAlign: "center" }}>
           {t("filters.cantFind")}
         </Typography>
+        {/* Side action: orange outline, pill shape, icon (every filters panel: side panel,
+            phones upright and sideways). */}
         <GetNotifiedButton
           source="filters-panel"
           label={t("header.bell")}
-          variant="text"
-          size="large"
-          sx={{ fontWeight: 700, alignSelf: "center" }}
+          variant="outlined"
+          sx={{ alignSelf: "center", borderRadius: 999, px: 2.5 }}
         />
       </div>
   );

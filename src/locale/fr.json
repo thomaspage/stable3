@@ -79,7 +79,7 @@
       "mapView": "Vue sur la carte",
       "noMatch": "Aucun logement ne correspond à vos critères.",
       "noMatchBody1": "Modifiez vos filtres ou réinitialisez-les pour revoir toutes les annonces.",
-      "noMatchBody2": "Vous pouvez écrire à STABL3 pour vous informer des options non affichées.",
+      "noMatchBody2": "Créez une alerte et on vous écrit dès qu'un nouveau logement est disponible, ou écrivez-nous pour vous informer des options non affichées.",
       "pickTitle": "Quel logement aimeriez-vous visiter?",
       "pickSub": "Choisissez une annonce ci-dessous pour continuer",
       "pickNone": "Aucun logement n'est disponible pour le moment. Essayez de réinitialiser vos filtres."
