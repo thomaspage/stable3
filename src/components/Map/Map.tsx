@@ -32,8 +32,10 @@ const SHORT_QUERY = "(orientation: landscape) and (max-height: 500px)";
 
 // The pop-up's photos: same shape in both layouts (1.6 wide for 1 high).
 const PHOTO_RATIO = 1.6;
-// Width of the photos in the sideways card (so 150 px high, the card's full height).
-const SIDEWAYS_PHOTO_WIDTH = 240;
+// The sideways card: photos (so 165 px high, the card's full height) and a narrower column
+// of details beside them.
+const SIDEWAYS_PHOTO_WIDTH = 264;
+const SIDEWAYS_TEXT_WIDTH = 190;
 
 /** A small label on the photos (availability, price). */
 const PhotoBadge = ({ children, side }: { children: React.ReactNode; side: "left" | "right" }) => (
@@ -290,7 +292,7 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     const photos = (
       <Box sx={{ position: "relative" }}>
         {available && <PhotoBadge side="left">{available}</PhotoBadge>}
-        {feature.price && <PhotoBadge side="right">{formatCurrency({ amount: feature.price, language })}</PhotoBadge>}
+        {feature.price && !sideways && <PhotoBadge side="right">{formatCurrency({ amount: feature.price, language })}</PhotoBadge>}
         {feature.images?.length ? (
           <Box className="popup-carousel" sx={{ overflow: "hidden", borderRadius: 1 }}>
             <ImageCarousel images={feature.images} showPreviews={false} aspectRatio={PHOTO_RATIO} />
@@ -385,10 +387,12 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     // Sideways: photos on the left at the card's full height, details centred on the right.
     // Upright: photos on top, details centred under them. No close button: a tap on the map
     // closes the pop-up.
+    // Sideways, the price sits in the card's top right corner, above the details.
     return sideways ? (
-      <Paper elevation={2} sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 1, width: 500, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", borderRadius: "12px" }}>
+      <Paper elevation={2} sx={{ position: "relative", display: "flex", alignItems: "stretch", gap: 1.5, p: 1, pr: 1.25, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", borderRadius: "12px" }}>
         <Box sx={{ width: SIDEWAYS_PHOTO_WIDTH, flexShrink: 0 }}>{photos}</Box>
-        <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75 }}>
+        {feature.price && <PhotoBadge side="right">{formatCurrency({ amount: feature.price, language })}</PhotoBadge>}
+        <Box sx={{ width: SIDEWAYS_TEXT_WIDTH, flexShrink: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0.75, pt: feature.price ? 2.5 : 0 }}>
           {details}
         </Box>
       </Paper>

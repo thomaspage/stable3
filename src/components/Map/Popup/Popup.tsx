@@ -36,17 +36,21 @@ export const Popup = ({ children, lngLat, map, maxWidth = "420px" }: PopupProps)
         duration: reduceMotion ? 0 : 450,
       });
     };
-    // Not while the map's style is (re)loading (e.g. right after light/dark changes): moving then
-    // trips the map library. It glides as soon as the map is ready.
-    if (map.isStyleLoaded()) center();
-    else map.once("idle", center);
+    // Not while the map's style is (re)loading (page just opened, light/dark just changed):
+    // moving then trips the map library. It glides as soon as the map is ready.
+    const centerWhenReady = () => {
+      map.off("idle", center);
+      if (map.isStyleLoaded()) center();
+      else map.once("idle", center);
+    };
+    centerWhenReady();
     // The map changed size (phone turned, window resized): centred again in the new space.
-    map.on("resize", center);
+    map.on("resize", centerWhenReady);
 
     // Cleanup: remove popup when component unmounts or dependencies change
     return () => {
       map.off("idle", center);
-      map.off("resize", center);
+      map.off("resize", centerWhenReady);
       popup.remove();
     };
   }, [children, lngLat, map, maxWidth]);

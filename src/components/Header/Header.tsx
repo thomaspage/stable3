@@ -64,7 +64,10 @@ const Header = ({
   onCollapsedChange?: (collapsed: boolean) => void;
 }) => {
   const theme = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // French only: its longer words may use the tighter buttons before falling back to the burger.
+  const allowTightRef = useRef(false);
+  allowTightRef.current = (i18n.resolvedLanguage || i18n.language || "").startsWith("fr");
   const logo = theme.palette.mode === "dark" ? logoDark : logoLight;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
@@ -96,6 +99,7 @@ const Header = ({
   const [collapsed, setCollapsed] = useState(
     () => typeof window !== "undefined" && window.innerWidth < theme.breakpoints.values.md
   );
+  const [tight, setTight] = useState(false);
   useLayoutEffect(() => {
     const container = containerRef.current;
     const right = rightRef.current;
@@ -114,9 +118,17 @@ const Header = ({
         ? LOGO_HEIGHT_COMPUTER
         : LOGO_HEIGHT_TABLET;
       // right.offsetWidth: the buttons at their natural width; + its right margin (if any) and
-      // a little slack so the buttons never touch the logo.
-      const needed = logoHeight * LOGO_RATIO + 16 + right.offsetWidth + (parseFloat(getComputedStyle(right).marginRight) || 0) + 8;
-      setCollapsed(needed > available);
+      // a little slack so the buttons never touch the logo. Measured at the normal size and at
+      // the tighter one (the class is put back as it was right after).
+      const base = logoHeight * LOGO_RATIO + 16 + (parseFloat(getComputedStyle(right).marginRight) || 0) + 8;
+      const wasTight = right.classList.contains("tight");
+      right.classList.remove("tight");
+      const fitsNormal = base + right.offsetWidth <= available;
+      right.classList.add("tight");
+      const fitsTight = allowTightRef.current && base + right.offsetWidth <= available;
+      if (!wasTight) right.classList.remove("tight");
+      setTight(!fitsNormal && fitsTight);
+      setCollapsed(!fitsNormal && !fitsTight);
     };
     check();
     const observer = new ResizeObserver(check);
@@ -128,7 +140,7 @@ const Header = ({
       observer.disconnect();
       window.removeEventListener("resize", check);
     };
-  }, [theme.breakpoints.values.md]);
+  }, [theme.breakpoints.values.md, i18n.language]);
 
   useLayoutEffect(() => {
     onCollapsedChange?.(collapsed);
@@ -188,7 +200,7 @@ const Header = ({
           but hidden while the burger is shown, so it can be measured. */}
       <RightColumn
         ref={rightRef}
-        className={["header-right", belowOptions && "with-below", collapsed && "measuring"].filter(Boolean).join(" ")}
+        className={["header-right", belowOptions && "with-below", collapsed && "measuring", tight && "tight"].filter(Boolean).join(" ")}
         aria-hidden={collapsed || undefined}
       >
         <HeaderOptions className="header-options">

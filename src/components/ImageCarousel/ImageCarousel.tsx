@@ -103,6 +103,7 @@ const ImageCarousel = ({
   style,
   startIndex,
   keyboard,
+  reservePreviews,
 }: ImageCarouselProps) => {
   const [swiperInstance, setSwiperInstance] = useState<any | null>(null);
   const hoverEntry = useRef<HoverCarousel>({ swiper: null, hovered: false });
@@ -199,6 +200,14 @@ const ImageCarousel = ({
           </Slide>
         ))}
       </Slides>
+
+      {/* One photo only: an empty row the height of the thumbnails, so this card's text lines
+          up with its neighbours' (listing cards). */}
+      {shouldShowPreviews && reservePreviews && images.length <= 1 && (
+        <PreviewImages aria-hidden="true">
+          <div style={{ height: 50 }} />
+        </PreviewImages>
+      )}
 
       {/* Show simple preview thumbnails for quick swipe affordance (particularly useful on mobile/tablet) */}
       {shouldShowPreviews && images.length > 1 && (

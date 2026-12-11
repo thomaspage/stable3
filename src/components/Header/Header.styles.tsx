@@ -125,6 +125,10 @@ export const RightColumn = styled("div")(({ theme }) => ({
     // Slimmer buttons, so they fit beside the logo on more tablets.
     "& .header-options .MuiButton-root": { paddingLeft: 16, paddingRight: 16 },
   },
+  // French (longer words) when the normal size doesn't fit but this does: the two buttons a
+  // little smaller and closer, so tablets keep them instead of the burger. Set by Header.
+  "&.tight .header-options": { gap: 6, paddingLeft: 8 },
+  "&.tight .header-options .MuiButton-root": { paddingLeft: 8, paddingRight: 8, fontSize: "0.85rem", letterSpacing: "0.01em" },
   // Landscape tablets (smaller logo): the two rows stacked close together.
   [MEDIA_MID]: {
     "&.with-below": { gap: 8 },
