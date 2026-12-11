@@ -41,9 +41,12 @@ const NoUnitsCard = () => {
         </Typography>
         <Box sx={{ mt: 2.5, display: "flex", gap: 1.5, justifyContent: "center", flexWrap: "wrap" }}>
           <GetNotifiedButton source="no-units-card" variant="contained" sx={{ borderRadius: 999, px: 3 }} />
+          {/* Outlined, like the header's buttons (Book a visit, Apply): the alert stays the
+              main action. */}
           <Button
             startIcon={<Help />}
-            variant="contained"
+            variant="outlined"
+            color="inherit"
             sx={{ borderRadius: 999, px: 3 }}
             href={EXTERNAL_URLS.EMAIL}
             onClick={() => track("Contact Us Clicked", { source: "listings page" })}

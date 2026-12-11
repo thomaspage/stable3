@@ -4,6 +4,7 @@ import GetNotifiedButton from "components/GetNotified";
 import ShareButton from "components/ShareButton";
 import VisitSentDialog from "../pages/Booking/VisitSentDialog";
 import NoUnitsCard from "../pages/Listings/NoUnitsCard";
+import i18n from "../i18n";
 
 /**
  * Every pop-up / confirmation of the site, for the local test pages (npm start only).
@@ -22,11 +23,12 @@ export type PopupPreview = {
   page?: (unit?: Unit) => string | undefined;
 };
 
-const share = (view: "targets" | "email" | "sent" | "qr", extra: { toEmail?: string; error?: string } = {}) =>
+// errorKey: the message (a translation key), shown in the page's current language.
+const share = (view: "targets" | "email" | "sent" | "qr", extra: { toEmail?: string; errorKey?: string } = {}) =>
   (_close: () => void, unit?: Unit) => (
     <ShareButton
       hideButton
-      preview={{ view, ...extra }}
+      preview={{ view, toEmail: extra.toEmail, error: extra.errorKey ? i18n.t(extra.errorKey) : undefined }}
       url={`https://stabl3.ca/listings/${unit?.sys.id ?? ""}`}
       title={unit?.title ?? "Sample unit"}
       listingId={unit?.sys.id}
@@ -51,7 +53,7 @@ export const POPUPS: PopupPreview[] = [
   { id: "share-sent", group: "Share", label: "“Sent!”", render: share("sent", { toEmail: "friend@example.com" }) },
   {
     id: "share-error", group: "Share", label: "Send failed",
-    render: share("email", { toEmail: "friend@example.com", error: "Sorry, it didn't go through. Try again, or use your own email app." }),
+    render: share("email", { toEmail: "friend@example.com", errorKey: "share.errFailed" }),
   },
   { id: "share-qr", group: "Share", label: "QR code", render: share("qr") },
   {

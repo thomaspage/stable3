@@ -36,14 +36,14 @@ import { gql, useQuery } from "@apollo/client";
 import Map from "../../components/Map";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
 import Tile from "./Tile";
+import CardDetails from "./Tile/CardDetails";
 import { Feature } from "../../components/Map/Map.types";
 import Filters from "./Filters";
 import { FilterOptions, FilterTypes } from "./Filters/Fitlers.types";
 import { Tune, Help } from "@mui/icons-material";
 import Header from "components/Header";
 import { useLocation, useNavigate } from "react-router-dom";
-import { formatCurrency, formatDateWithOrdinal, photoUrl, unitTitle } from "../../utils";
-import { fitTitle, titleBox } from "../../components/unitTitleFit";
+import { formatDateWithOrdinal, photoUrl } from "../../utils";
 import { useGeocodedLocations } from "../../geocode";
 import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "../../components/GetNotified";
@@ -810,29 +810,16 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                           )}
                         </Box>
 
-                        <Box sx={{ p: { xs: 1, sm: 1.5 }, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0.5, ...titleBox }}>
-                          <Typography variant="h6" fontWeight={700} sx={{ ...fitTitle(1.25), textAlign: "center" }}>
-                            {unitTitle(listing.title, language)}
-                          </Typography>
-                          {listing.shortKeyDescription && (
-                            <Typography variant="body2" sx={{ textAlign: "center", fontStyle: "italic" }}>
-                              {listing.shortKeyDescription}
-                            </Typography>
-                          )}
-                          {!!(listing.bedrooms || listing.bathrooms) && (
-                            <Typography variant="body2" sx={{ textAlign: "center" }}>
-                              {!!listing.bedrooms && <span>{listing.bedrooms} {t("common.bed")}</span>}
-                              {!!(listing.bedrooms && listing.bathrooms) && " / "}
-                              {!!listing.bathrooms && <span>{listing.bathrooms} {t("common.bath")}</span>}
-                              {!!(listing.bedrooms || listing.bathrooms) && listing.squareFootage && " • "}
-                              {listing.squareFootage && <span>{listing.squareFootage} {t("common.sqft")}</span>}
-                            </Typography>
-                          )}
-                          {listing.price && (
-                            <Typography variant="body2" sx={{ textAlign: "center" }}>
-                              {formatCurrency({ amount: listing.price, language })} / {t("common.month")}
-                            </Typography>
-                          )}
+                        {/* Same text as the listings page cards (title, facts line, highlights). */}
+                        <Box sx={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", px: { xs: 0.5, sm: 0.75 }, py: 0.5 }}>
+                          <CardDetails
+                            title={listing.title}
+                            bedrooms={listing.bedrooms}
+                            bathrooms={listing.bathrooms}
+                            squareFootage={listing.squareFootage}
+                            price={listing.price}
+                            description={listing.shortKeyDescription}
+                          />
                         </Box>
                       </Paper>
                     </Grid>

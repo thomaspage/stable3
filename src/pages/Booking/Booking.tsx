@@ -703,12 +703,12 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           zIndex: 20,
           display: "flex",
           bgcolor: "background.default",
-          mt: { xs: "-6px", sm: "-8px" },
-          // Page-coloured backing a little bigger than the row: 8 px past each side, so the
-          // photo cards' drop shadow (which reaches past their edges) doesn't show as a thin
-          // border beside the row while they scroll under it, and up past the top of the screen
-          // (hidden there), so no hairline of the form shows above it.
-          "&::before": { content: '""', position: "absolute", left: -8, right: -8, top: -8, bottom: 0, zIndex: -1, bgcolor: "background.default" },
+          // Starts right under the header (it used to be pulled up into it and covered the
+          // bottom of the header's buttons).
+          // Page-coloured backing 8 px past each side, so the photo cards' drop shadow (which
+          // reaches past their edges) doesn't show as a thin border beside the row while they
+          // scroll under it.
+          "&::before": { content: '""', position: "absolute", left: -8, right: -8, top: 0, bottom: 0, zIndex: -1, bgcolor: "background.default" },
         }}
       >
         <Button
