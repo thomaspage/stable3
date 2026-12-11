@@ -37,23 +37,24 @@ const PHOTO_RATIO = 1.6;
 const SIDEWAYS_PHOTO_WIDTH = 264;
 const SIDEWAYS_TEXT_WIDTH = 190;
 
-/** A small label on the photos (availability, price). */
+/** A small label (availability, price): on the photos, or in the sideways card's corner. In
+ *  dark mode a lighter grey without shadow, so it doesn't stand out as a black box. */
 const PhotoBadge = ({ children, side }: { children: React.ReactNode; side: "left" | "right" }) => (
   <Box
-    sx={{
+    sx={(theme) => ({
       position: "absolute",
       top: 8,
       [side]: 8,
       zIndex: 2,
       maxWidth: "calc(100% - 16px)",
-      bgcolor: "background.paper",
-      opacity: 0.85,
+      bgcolor: theme.palette.mode === "dark" ? "grey.800" : "background.paper",
+      opacity: theme.palette.mode === "dark" ? 0.9 : 0.85,
       px: 0.75,
       py: 0.25,
       borderRadius: 1,
-      boxShadow: 1,
+      boxShadow: theme.palette.mode === "dark" ? "none" : 1,
       pointerEvents: "none",
-    }}
+    })}
   >
     <Typography variant="caption" noWrap sx={{ display: "block", color: "warning.main", fontWeight: 700, fontSize: "0.75rem" }}>
       {children}
@@ -291,8 +292,8 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     // visit bottom right. The photos keep their frame (Map.css).
     const photos = (
       <Box sx={{ position: "relative" }}>
-        {available && <PhotoBadge side="left">{available}</PhotoBadge>}
-        {feature.price && !sideways && <PhotoBadge side="right">{formatCurrency({ amount: feature.price, language })}</PhotoBadge>}
+        {available && !sideways && <PhotoBadge side="left">{available}</PhotoBadge>}
+        {feature.price && <PhotoBadge side="right">{formatCurrency({ amount: feature.price, language })}</PhotoBadge>}
         {feature.images?.length ? (
           <Box className="popup-carousel" sx={{ overflow: "hidden", borderRadius: 1 }}>
             <ImageCarousel images={feature.images} showPreviews={false} aspectRatio={PHOTO_RATIO} />
@@ -387,12 +388,13 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     // Sideways: photos on the left at the card's full height, details centred on the right.
     // Upright: photos on top, details centred under them. No close button: a tap on the map
     // closes the pop-up.
-    // Sideways, the price sits in the card's top right corner, above the details.
+    // Sideways, the availability sits in the card's top right corner, above the details (the
+    // price stays on the photos, top right, like the upright card).
     return sideways ? (
       <Paper elevation={2} sx={{ position: "relative", display: "flex", alignItems: "stretch", gap: 1.5, p: 1, pr: 1.25, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", borderRadius: "12px" }}>
         <Box sx={{ width: SIDEWAYS_PHOTO_WIDTH, flexShrink: 0 }}>{photos}</Box>
-        {feature.price && <PhotoBadge side="right">{formatCurrency({ amount: feature.price, language })}</PhotoBadge>}
-        <Box sx={{ width: SIDEWAYS_TEXT_WIDTH, flexShrink: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0.75, pt: feature.price ? 2.5 : 0 }}>
+        {available && <PhotoBadge side="right">{available}</PhotoBadge>}
+        <Box sx={{ width: SIDEWAYS_TEXT_WIDTH, flexShrink: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0.75, pt: available ? 2.5 : 0 }}>
           {details}
         </Box>
       </Paper>

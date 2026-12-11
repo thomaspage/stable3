@@ -27,7 +27,4 @@ export interface ImageCarouselProps {
      * first one on the page when the mouse isn't over any (the listings page cards).
      */
     keyboard?: "always" | "hover";
-    /** With thumbnails shown and a single photo: keep an empty row where they'd be, so
-     *  cards side by side line up (listings page). */
-    reservePreviews?: boolean;
 }

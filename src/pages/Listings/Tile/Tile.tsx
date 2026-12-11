@@ -94,7 +94,6 @@ const Tile = ({
                   onClick={(index) => navigate(`/listings/${id}`)}
                   // Show previews only on mobile/tablet (md and below)
                   showPreviews={showPreviewsForScreen}
-                  reservePreviews
                   // Arrow keys flip the photos of the card under the mouse (or the
                   // first available unit's card). Rented cards don't take part.
                   keyboard={rented ? undefined : "hover"}
@@ -132,7 +131,7 @@ const Tile = ({
                 position: "absolute",
                 // On screens that show the carousel preview thumbnails (md
                 // and below), the badge sits just above them.
-                bottom: { xs: virtualVisitBottomMobile, md: virtualVisitBottomDesktop },
+                bottom: { xs: images.length > 1 ? virtualVisitBottomMobile : virtualVisitBottomDesktop, md: virtualVisitBottomDesktop },
                 right: 10,
                 zIndex: 5,
                 display: "flex",
@@ -157,6 +156,10 @@ const Tile = ({
             </Box>
           )}
         </Box>
+
+        {/* One photo only (thumbnails shown on phones and tablets): empty, see-through space the
+            height of the thumbnail row, so this card's text lines up with its neighbours'. */}
+        {showPreviewsForScreen && images.length === 1 && <Box aria-hidden="true" sx={{ height: 70 }} />}
 
         <TileContent>
           {title && (
