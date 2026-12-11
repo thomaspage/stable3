@@ -1,5 +1,5 @@
 import { alpha, Box, Button, Grow, Paper, Typography } from "@mui/material";
-import { Help } from "@mui/icons-material";
+import { MailOutline } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import GetNotifiedButton from "../../components/GetNotified";
 import { EXTERNAL_URLS } from "../../constants";
@@ -39,15 +39,14 @@ const NoUnitsCard = () => {
         <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
           {t("noUnits.body")}
         </Typography>
-        <Box sx={{ mt: 2.5, display: "flex", gap: 1.5, justifyContent: "center", flexWrap: "wrap" }}>
+        <Box sx={{ mt: 2.5, display: "flex", gap: 1.5, justifyContent: "center", alignItems: "center", flexWrap: "wrap" }}>
           <GetNotifiedButton source="no-units-card" variant="contained" sx={{ borderRadius: 999, px: 3 }} />
-          {/* Side action: orange outline, pill shape, icon (same look as "Get notified" in the
-              visit confirmation); the alert stays the main, filled action. */}
+          {/* Contact us: a quiet text link with the mail icon (same as on a unit's page), on the
+              same line as the alert, which stays the main, filled action. */}
           <Button
-            startIcon={<Help />}
-            variant="outlined"
-            color="primary"
-            sx={{ borderRadius: 999, px: 3 }}
+            startIcon={<MailOutline />}
+            variant="text"
+            sx={{ fontWeight: 700, textTransform: "none" }}
             href={EXTERNAL_URLS.EMAIL}
             onClick={() => track("Contact Us Clicked", { source: "listings page" })}
           >
