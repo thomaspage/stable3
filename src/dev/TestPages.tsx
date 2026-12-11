@@ -202,7 +202,9 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             computer (upright and sideways) side by side. It opens on the listings page, all devices, light mode,
             Mirror on (going to a page, scrolling or tapping in one frame does the same in all of them). The buttons
             at the top switch devices, website / loading screen / emails, light or dark, Mirror, and which units
-            show as available (the same scenarios as above).
+            show as available (the same scenarios as above). For the website, the Page picker opens every frame on
+            any page: listings (list or map), “No units match”, “No units available”, a unit’s page, Book a visit
+            (also with the missed sections in red), the unit picker or the 404 page.
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             The emails are built from your current <code>backend/get-notified/Code.gs</code> each time you reload;

@@ -18,16 +18,17 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { PRICE_RANGE } from "../../../constants";
 
-const Filters = ({ setFilters, options, onClose, wide }: FiltersProps) => {
+const Filters = ({ filters, setFilters, options, onClose, wide }: FiltersProps) => {
   const { t } = useTranslation();
 
-  // ── Price ──
+  // ── Price ── (starts from the price already applied, if any, e.g. the screen-size
+  // preview's "No units match" page; otherwise the full range)
   const [prices, setPrices] = useState<[number, number]>([
-    PRICE_RANGE.MIN,
-    PRICE_RANGE.MAX,
+    filters.priceMin ?? PRICE_RANGE.MIN,
+    filters.priceMax ?? PRICE_RANGE.MAX,
   ]);
-  const [priceMinInput, setPriceMinInput] = useState(String(PRICE_RANGE.MIN));
-  const [priceMaxInput, setPriceMaxInput] = useState(String(PRICE_RANGE.MAX));
+  const [priceMinInput, setPriceMinInput] = useState(String(filters.priceMin ?? PRICE_RANGE.MIN));
+  const [priceMaxInput, setPriceMaxInput] = useState(String(filters.priceMax ?? PRICE_RANGE.MAX));
 
   // ── Square footage ──
   const [sqft, setSqft] = useState<[number, number]>([
@@ -383,10 +384,9 @@ const Filters = ({ setFilters, options, onClose, wide }: FiltersProps) => {
           {t("filters.cantFind")}
         </Typography>
         {/* Side action: orange outline, pill shape, icon (every filters panel: side panel,
-            phones upright and sideways). */}
+            phones upright and sideways). Short label: "Get Notified" / "Créer une alerte". */}
         <GetNotifiedButton
           source="filters-panel"
-          label={t("header.bell")}
           variant="outlined"
           sx={{ alignSelf: "center", borderRadius: 999, px: 2.5 }}
         />

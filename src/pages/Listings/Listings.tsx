@@ -44,7 +44,8 @@ import { Tune } from "@mui/icons-material";
 import ContactLink from "../../components/ContactLink";
 import Header from "components/Header";
 import { useLocation, useNavigate } from "react-router-dom";
-import { formatDateWithOrdinal, photoUrl } from "../../utils";
+import { formatDateWithOrdinal, photoUrl, unitTitle } from "../../utils";
+import { PRICE_RANGE } from "../../constants";
 import { useGeocodedLocations } from "../../geocode";
 import GetNotifiedButton from "../../components/GetNotified";
 import NoUnitsCard from "./NoUnitsCard";
@@ -126,9 +127,12 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
   // The listings page always opens in list view (from the 404 page, the logo, "Back to
   // Listings"…); Map is a choice for this visit only. A page can still ask for the map once by
-  // setting "listingsView" just before opening it (e.g. /test → "Listings — map view").
+  // setting "listingsView" just before opening it (e.g. /test → "Listings — map view"), or with
+  // ?view=map in the address (the screen-size preview, where several frames open at once).
   const [view, setView] = useState<"map" | "list">(() =>
-    localStorage.getItem("listingsView") === "map" ? "map" : "list"
+    localStorage.getItem("listingsView") === "map" || new URLSearchParams(window.location.search).get("view") === "map"
+      ? "map"
+      : "list"
   );
   // Used once: cleared after the page opens (not in the initializer, which React may run twice).
   useEffect(() => {
@@ -252,6 +256,21 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       amenities: Array.from(new Set<string>(allAmenities)).sort(),
     });
   }, [data, filterOptions.bedrooms.length]);
+
+  // Screen-size preview (/loading-devices.html): its page picker lists the units from here, and
+  // ?preview=no-match applies a price nothing matches (under $500) once the page has loaded, so
+  // the "No units match" card shows (the filter options above still come from all units).
+  const noMatchPreview = useRef(new URLSearchParams(window.location.search).get("preview") === "no-match");
+  useEffect(() => {
+    const items: any[] = data?.listingCollection?.items?.filter(Boolean) ?? [];
+    if (loading || !items.length || filtersActive) return;
+    (window as any).__stabl3Units = items.map((l) => ({ id: l.sys.id, title: unitTitle(l.title, language), rented: !!l.rented }));
+    if (noMatchPreview.current) {
+      noMatchPreview.current = false;
+      setFilters({ priceMax: PRICE_RANGE.MIN });
+      setFiltersResetKey((k) => k + 1); // the panel opens showing that price
+    }
+  }, [data, loading, filtersActive, language]);
 
   // Client-side sqft filter (Contentful doesn't support squareFootage range queries).
   const matchesSqft = (listing: any) => {
