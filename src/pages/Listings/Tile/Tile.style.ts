@@ -49,14 +49,14 @@ export const Title = styled(Typography)({
   fontWeight: 700,
 });
 
+/** The short highlights: up to two lines, then "…". */
 export const Description = styled(Typography)({
-  // fontSize: "1rem",
   fontWeight: 500,
   fontStyle: "italic",
-  textWrap: "balance",
-  whiteSpace: "nowrap",
+  display: "-webkit-box",
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: "vertical",
   overflow: "hidden",
-  textOverflow: "ellipsis",
 });
 
 export const TileContent = styled("div")({

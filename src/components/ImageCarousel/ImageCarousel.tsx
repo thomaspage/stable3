@@ -166,21 +166,22 @@ const ImageCarousel = ({
         if (swipeHintsShown >= SWIPE_HINTS_PER_PAGE) return;
         swipeHintsShown += 1;
         const s = swiperInstance;
-        timers.push(
-          window.setTimeout(() => {
-            if (s.destroyed || s.animating || s.activeIndex !== 0) return;
-            const start = s.translate;
-            s.setTransition(380);
-            s.setTranslate(start - Math.round(el.clientWidth * 0.14));
-            timers.push(
-              window.setTimeout(() => {
-                if (s.destroyed || s.activeIndex !== 0) return;
-                s.setTransition(420);
-                s.setTranslate(start);
-              }, 450)
-            );
-          }, 600)
-        );
+        // One little slide left and back (skipped once the visitor has swiped).
+        const peek = () => {
+          if (s.destroyed || s.animating || s.activeIndex !== 0) return;
+          const start = s.translate;
+          s.setTransition(380);
+          s.setTranslate(start - Math.round(el.clientWidth * 0.14));
+          timers.push(
+            window.setTimeout(() => {
+              if (s.destroyed || s.activeIndex !== 0) return;
+              s.setTransition(420);
+              s.setTranslate(start);
+            }, 450)
+          );
+        };
+        // About a second after it's on screen, then once more 3 seconds later.
+        timers.push(window.setTimeout(peek, 1100), window.setTimeout(peek, 4100));
       },
       { threshold: 0.7 }
     );

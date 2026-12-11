@@ -14,7 +14,13 @@ import { formatCurrency, formatDateWithOrdinal, unitTitle } from "../../../utils
 import { fitTitle } from "../../../components/unitTitleFit";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
-import { NoPhotography, PlayArrow } from "@mui/icons-material";
+import { BedOutlined, NoPhotography, PlayArrow, ShowerOutlined, SpaceDashboardOutlined } from "@mui/icons-material";
+import { Fragment } from "react";
+
+// The facts line (bedrooms · bathrooms · size · price) stays on one line: at 1 em of text it is
+// at most about 19.5 em wide (4-digit size and price, "month" in English), so its
+// size follows the card's width like the title, never above 0.95 rem.
+const FACTS_WIDTH_EM = 19.5;
 
 /**
  * Tile component for displaying a rental listing in grid view
@@ -160,36 +166,53 @@ const Tile = ({
               <Title color="text" sx={{ ...fitTitle(1.5), "&:hover": { textDecoration: "underline" } }}>{unitTitle(title, language)}</Title>
             </Link>
           )}
+          {/* Title, then the facts on one line (same icons as the unit's page; the price in
+              bold, its "$" says what it is), then the highlights on up to two lines. */}
+          {(() => {
+            const facts = [
+              bedrooms ? { icon: BedOutlined, text: String(bedrooms), label: `${bedrooms} ${t("common.bed")}` } : null,
+              bathrooms ? { icon: ShowerOutlined, text: String(bathrooms), label: `${bathrooms} ${t("common.bath")}` } : null,
+              squareFootage ? { icon: SpaceDashboardOutlined, text: `${squareFootage} ${t("common.sqft")}` } : null,
+              !rented && price ? { text: `${formatCurrency({ amount: price, language })}/${t("common.month")}`, bold: true } : null,
+            ].filter(Boolean) as { icon?: typeof BedOutlined; text: string; label?: string; bold?: boolean }[];
+            if (!facts.length) return null;
+            return (
+              <Typography
+                component="div"
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  whiteSpace: "nowrap",
+                  fontSize: `min(0.95rem, calc(100cqw / ${FACTS_WIDTH_EM}))`,
+                  my: 0.25,
+                }}
+              >
+                {facts.map((f, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && (
+                      <Box component="span" aria-hidden="true" sx={{ mx: "0.45em", color: "text.secondary" }}>
+                        ·
+                      </Box>
+                    )}
+                    <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: "0.2em", fontWeight: f.bold ? 700 : undefined }}>
+                      {f.icon && <f.icon sx={{ fontSize: "1.15em", color: "text.secondary" }} />}
+                      {f.label ? (
+                        <>
+                          <span aria-hidden="true">{f.text}</span>
+                          <Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+                            {f.label}
+                          </Box>
+                        </>
+                      ) : (
+                        f.text
+                      )}
+                    </Box>
+                  </Fragment>
+                ))}
+              </Typography>
+            );
+          })()}
           {description && <Description color="text">{description}</Description>}
-          {!!(bedrooms || bathrooms) && (
-            <Typography>
-              {!!bedrooms && (
-                <span>
-                  {bedrooms} {t("common.bed")}
-                </span>
-              )}
-              {!!(bedrooms && bathrooms) && " / "}
-              {bathrooms && (
-                <span>
-                  {bathrooms} {t("common.bath")}
-                </span>
-              )}
-
-              {!!(bedrooms || bathrooms) && " • "}
-              {squareFootage && (
-                <span>
-                  {squareFootage} {t("common.sqft")}
-                </span>
-              )}
-            </Typography>
-          )}
-
-          {!rented && price && (
-            <Typography>
-              {formatCurrency({ amount: price, language })} /{" "}
-              {t("common.month")}
-            </Typography>
-          )}
         </TileContent>
       </TileInner>
     </TileContainer>
