@@ -1369,7 +1369,7 @@ function translationSetupCheck_() {
     ok: !problems.length,
     problems: problems,
     // Who translates: this script (API key set) or Claude Code on your computer (translate-sync.js).
-    translatedBy: c.anthropicKey ? 'the backend (Claude API key)' : 'Claude Code on your computer (scheduled task)',
+    translatedBy: c.anthropicKey ? 'the backend (Claude API key)' : 'Claude Code on your computer (when you ask)',
     queue: translateQueue_().length,
   };
 }
