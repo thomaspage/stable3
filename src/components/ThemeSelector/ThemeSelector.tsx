@@ -11,10 +11,14 @@ import { useTranslation } from "react-i18next";
 const ThemeSelector = ({
   setMode,
   labeled,
+  menuIcon,
 }: {
   setMode: (mode: PaletteMode) => void;
-  /** The phone menu's version: a full-width row with its name ("Switch to dark mode"). */
+  /** A full-width row with its name ("Switch to dark mode"). */
   labeled?: boolean;
+  /** The phone menu's version: a framed button with just the moon (or sun), as tall as the
+   *  menu's buttons, beside "Get notified". */
+  menuIcon?: boolean;
 }) => {
   const {
     palette: { mode },
@@ -34,6 +38,23 @@ const ThemeSelector = ({
     localStorage.setItem("mode", newMode.mode);
     setMode(newMode.mode as PaletteMode);
   };
+
+  if (menuIcon) {
+    const name = newMode.mode === "dark" ? t("theme.toDark") : t("theme.toLight");
+    return (
+      <Tooltip title={name}>
+        <Button
+          variant="outlined"
+          color="inherit"
+          onClick={toggleTheme}
+          aria-label={name}
+          sx={{ flex: "0 0 52px", minWidth: 0, minHeight: 48, px: 0, borderColor: "divider" }}
+        >
+          <newMode.icon />
+        </Button>
+      </Tooltip>
+    );
+  }
 
   if (labeled) {
     return (

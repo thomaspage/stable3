@@ -1,12 +1,12 @@
-import { ReactElement, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import mapboxgl, { LngLat, Marker } from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./Map.css";
 import Popup from "./Popup";
-import { MapProps } from "./Map.types";
+import { Feature, MapProps } from "./Map.types";
 import ImageCarousel from "../ImageCarousel";
 import { Link } from "react-router-dom";
-import { formatCurrency, formatDateWithOrdinal } from "../../utils";
+import { formatCurrency, formatDateWithOrdinal, unitTitle } from "../../utils";
 import PlayArrow from "@mui/icons-material/PlayArrow";
 import { useTranslation } from "react-i18next";
 import { Paper, Typography, useTheme, Box, Button, ButtonGroup, useMediaQuery } from "@mui/material";
@@ -25,9 +25,39 @@ import { track } from "../../analytics";
 // set here rather than when the site starts.
 mapboxgl.accessToken = process.env.REACT_APP_MAPBOX_TOKEN || "";
 
-// Phones held sideways: little height, so the unit's pop-up is a compact card, the photo filling
-// its left side and the details on the right (same breakpoint as the header's slim version).
+// Phones held sideways: little height, so the unit's pop-up is a wide card, the photos on the
+// left and the details on the right (same breakpoint as the header's slim version). Same
+// photos, badges, title, details and button as the upright card, only arranged side by side.
 const SHORT_QUERY = "(orientation: landscape) and (max-height: 500px)";
+
+// The pop-up's photos: same shape in both layouts (1.6 wide for 1 high).
+const PHOTO_RATIO = 1.6;
+// Width of the photos in the sideways card (so 150 px high, the card's full height).
+const SIDEWAYS_PHOTO_WIDTH = 240;
+
+/** A small label on the photos (availability, price). */
+const PhotoBadge = ({ children, side }: { children: React.ReactNode; side: "left" | "right" }) => (
+  <Box
+    sx={{
+      position: "absolute",
+      top: 8,
+      [side]: 8,
+      zIndex: 2,
+      maxWidth: "calc(100% - 16px)",
+      bgcolor: "background.paper",
+      opacity: 0.85,
+      px: 0.75,
+      py: 0.25,
+      borderRadius: 1,
+      boxShadow: 1,
+      pointerEvents: "none",
+    }}
+  >
+    <Typography variant="caption" noWrap sx={{ display: "block", color: "warning.main", fontWeight: 700, fontSize: "0.75rem" }}>
+      {children}
+    </Typography>
+  </Box>
+);
 
 const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = false }: MapProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
@@ -37,17 +67,16 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     t,
   } = useTranslation();
 
+  // The unit whose pop-up is open. Its card is drawn from it (below), so turning the phone
+  // while it's open switches the card to the other layout.
   const [popup, setPopup] = useState<{
-    id: string | null;
-    content: ReactElement | null;
-    lngLat: LngLat | null;
+    id: string;
+    feature: Feature;
+    lngLat: LngLat;
   } | null>(null);
 
   const theme = useTheme();
-  // Read when a marker is tapped (the handlers are set up once per set of markers).
-  const compact = useMediaQuery(SHORT_QUERY);
-  const compactRef = useRef(compact);
-  compactRef.current = compact;
+  const sideways = useMediaQuery(SHORT_QUERY);
 
   const popupRef = useRef(popup);
   const lastMarkerClickRef = useRef<number | null>(null);
@@ -186,233 +215,7 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
         });
         el.classList.add("active");
 
-        // ... rest of click handler follows (no changes)
-
-        // Show popup with listing details (larger image, top-left badge, and labeled circled button)
-        // Compute formatted availability text (match listing page formatting & localization)
-        let formattedAvailable: string | null = null;
-        if (feature.availableDate) {
-          const d = new Date(feature.availableDate);
-          const today = new Date();
-          const utcDate = new Date(
-            d.getUTCFullYear(),
-            d.getUTCMonth(),
-            d.getUTCDate()
-          );
-          formattedAvailable =
-            d < today
-              ? t("common.availableNow")
-              : formatDateWithOrdinal({ date: utcDate, language });
-        }
-
-        const photo = feature.images?.[0];
-        const compactCard = (
-          <Paper elevation={2} sx={{ display: 'flex', width: 400, maxWidth: 'calc(100vw - 32px)', minHeight: 150, borderRadius: '12px', overflow: 'hidden' }}>
-            {/* The photo: the card's whole left side, cropped to fill it. */}
-            <Box sx={{ position: 'relative', width: 165, flexShrink: 0, bgcolor: 'action.hover' }}>
-              {photo && (
-                <Link to={`/listings/${feature.id}`} style={{ display: 'block', height: '100%' }}>
-                  <img
-                    className="popup-compact-photo"
-                    src={photo.url + (photo.url.includes('?') ? '&' : '?') + 'w=400&fm=jpg&q=75'}
-                    alt={photo.title || feature.title}
-                  />
-                </Link>
-              )}
-              {formattedAvailable && (
-                <Box sx={{ position: 'absolute', top: 8, left: 8, maxWidth: 'calc(100% - 16px)', bgcolor: 'background.paper', opacity: 0.85, px: 0.75, py: 0.25, borderRadius: 1, boxShadow: 1 }}>
-                  <Typography variant='caption' noWrap sx={{ display: 'block', color: 'warning.main', fontWeight: 700, fontSize: '0.72rem' }}>
-                    {formattedAvailable}
-                  </Typography>
-                </Box>
-              )}
-            </Box>
-            {/* The details, left-aligned; room on the right of the title for the close button. */}
-            <Box sx={{ flex: 1, minWidth: 0, py: 1.25, pl: 1.5, pr: 1.25, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 0.75 }}>
-              <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-                <Typography
-                  variant="h6"
-                  sx={{
-                    pr: 5,
-                    fontWeight: 700,
-                    fontSize: '1rem',
-                    lineHeight: 1.25,
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                  }}
-                >
-                  {feature.title}
-                </Typography>
-              </Link>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.25, rowGap: 0.25, color: 'text.secondary' }}>
-                {feature.address && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
-                    <LocationOnOutlined sx={{ fontSize: 18 }} />
-                    <Typography variant='caption' sx={{ fontSize: '0.85rem' }}>{feature.address}</Typography>
-                  </Box>
-                )}
-                {feature.bedrooms && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
-                    <BedOutlined sx={{ fontSize: 18 }} />
-                    <Typography variant='caption' sx={{ fontSize: '0.85rem' }}>{feature.bedrooms}</Typography>
-                  </Box>
-                )}
-                {feature.bathrooms && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
-                    <ShowerOutlined sx={{ fontSize: 18 }} />
-                    <Typography variant='caption' sx={{ fontSize: '0.85rem' }}>{feature.bathrooms}</Typography>
-                  </Box>
-                )}
-                {feature.squareFootage && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
-                    <SpaceDashboardOutlined sx={{ fontSize: 18 }} />
-                    <Typography variant='caption' sx={{ fontSize: '0.85rem' }}>{feature.squareFootage} {t("common.sqft")}</Typography>
-                  </Box>
-                )}
-              </Box>
-              <Box>
-                <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none' }}>
-                  <Button variant='outlined' size='small' sx={{ borderRadius: '999px', px: 1.5, py: 0.25 }}>
-                    <Typography variant='button' sx={{ fontSize: 13, mr: 0.75 }}>{t("map.details")}</Typography>
-                    <ArrowForward sx={{ fontSize: 18 }} />
-                  </Button>
-                </Link>
-              </Box>
-            </Box>
-          </Paper>
-        );
-
-        const popupObj = {
-          id: feature.id,
-          content: compactRef.current ? compactCard : (
-            <Paper elevation={2} sx={{ p: 1.5, maxWidth: { xs: 275, sm: 320, md: 420 }, borderRadius: '12px' }}>
-              <Box sx={{ position: 'relative' }}>
-                {/* top-left badge with availability */}
-                {formattedAvailable && (
-                  <Box sx={{ position: 'absolute', top: 8, left: 8, zIndex: 2, bgcolor: 'background.paper', opacity: 0.75, px: 1, py: 0.5, borderRadius: 1, boxShadow: 1 }}>
-                    <Typography variant='caption' sx={{ display: 'block', color: 'warning.main', fontWeight: 700, fontSize: '0.8rem' }}>
-                      {formattedAvailable}
-                    </Typography>
-                  </Box>
-                )}
-
-                {/* top-right badge with price (same styling as availability) */}
-                {feature.price && (
-                  <Box sx={{ position: 'absolute', top: 8, right: 8, zIndex: 2, bgcolor: 'background.paper', opacity: 0.75, px: 1, py: 0.5, borderRadius: 1, boxShadow: 1 }}>
-                    <Typography variant='caption' sx={{ display: 'block', color: 'warning.main', fontWeight: 700, fontSize: '0.8rem' }}>
-                      {formatCurrency({ amount: feature.price, language })}
-                    </Typography>
-                  </Box>
-                )}
-
-                {feature?.images && (
-                  <Box className="popup-carousel" sx={{ overflow: 'hidden', borderRadius: 1 }}>
-                    <ImageCarousel
-                      images={feature.images}
-                      showPreviews={false}
-                      aspectRatio={1.6}
-                    />
-                  </Box>
-                )}
-
-                {/* Virtual Visit badge — only shown when a YouTube link exists. */}
-                {feature.videoTourLink && (
-                  <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none' }}>
-                    <Box
-                      sx={{
-                        position: 'absolute',
-                        bottom: 8,
-                        right: 8,
-                        zIndex: 3,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 0.5,
-                        bgcolor: 'rgba(0, 0, 0, 0.65)',
-                        color: '#fff',
-                        pl: 0.75,
-                        pr: 1.25,
-                        py: 0.5,
-                        borderRadius: 999,
-                        cursor: 'pointer',
-                        fontSize: '0.8rem',
-                        fontWeight: 700,
-                        letterSpacing: 0.3,
-                        border: '1.5px solid',
-                        borderColor: 'primary.main',
-                      }}
-                    >
-                      <PlayArrow sx={{ fontSize: 18, color: 'primary.main' }} />
-                      {t("common.virtualVisit")}
-                    </Box>
-                  </Link>
-                )}
-              </Box>
-
-              <Box sx={{ mt: 1 }}>
-                <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-                  <Typography
-                    variant="h6"
-                    sx={{
-                      fontWeight: 700,
-                      fontSize: '1.3rem',
-                      textAlign: 'center',
-                      cursor: 'pointer',
-                      '&:hover': { textDecoration: 'underline' },
-                    }}
-                  >
-                    {feature.title}
-                  </Typography>
-                </Link>
-                {feature.description && (
-                  <Typography variant="body2" sx={{ mt: 0.5, textAlign: 'center', fontSize: '0.8rem' }}>
-                    {feature.description}
-                  </Typography>
-                )}
-              </Box>
-
-              {/* Highlights (optional) */}
-              <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', justifyContent: 'center', mt: 1 }}>
-                {feature.address && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0 }}>
-                    <LocationOnOutlined sx={{ fontSize: 22 }} />
-                    <Typography variant='caption' sx={{ fontSize: '0.94rem' }}>{feature.address}</Typography>
-                  </Box>
-                )}
-                {feature.bedrooms && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
-                    <BedOutlined sx={{ fontSize: 22 }} />
-                    <Typography variant='caption' sx={{ fontSize: '0.94rem' }}>{feature.bedrooms}</Typography>
-                  </Box>
-                )}
-                {feature.bathrooms && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0 }}>
-                    <ShowerOutlined sx={{ fontSize: 22 }} />
-                    <Typography variant='caption' sx={{ fontSize: '0.94rem' }}>{feature.bathrooms}</Typography>
-                  </Box>
-                )}
-                {feature.squareFootage && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
-                    <SpaceDashboardOutlined sx={{ fontSize: 22 }} />
-                    <Typography variant='caption' sx={{ fontSize: '0.94rem' }}>{feature.squareFootage} {t("common.sqft")}</Typography>
-                  </Box>
-                )}
-              </Box>
-
-              {/* Labeled circled button */}
-              <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
-                <Link to={`/listings/${feature.id}`} style={{ textDecoration: 'none' }}>
-                  <Button variant='outlined' size='small' sx={{ borderRadius: '999px', px: 2, py: 0.5 }}>
-                    <Typography variant='button' sx={{ fontSize: 14, mr: 1 }}>{t("map.details")}</Typography>
-                    <ArrowForward sx={{ fontSize: 20 }} />
-                  </Button>
-                </Link>
-              </Box>
-            </Paper>
-          ),
-          lngLat: coordinates,
-        };
+        const popupObj = { id: feature.id, feature, lngLat: coordinates };
 
         // mark the time of this marker click to prevent immediate map click from closing it
         lastMarkerClickRef.current = Date.now();
@@ -465,11 +268,145 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     };
   }, [features, language, onPopupClick, allowMarkerPopups, t]);
 
+  // The open unit's card. Rebuilt (and the pop-up re-centred) only when the unit, the
+  // phone's orientation or the language changes.
+  const popupCard = useMemo(() => {
+    if (!popup) return null;
+    const feature = popup.feature;
+    // "Unit #2" / "Unité #2" stays on one line when the title wraps.
+    const title = unitTitle(feature.title, language).replace(/ (Unit\S*) (#?\S+)$/, " $1\u00a0$2").replace(/ (#\S+)$/, "\u00a0$1");
+    const link = `/listings/${feature.id}`;
+
+    // Availability, worded like the listing page.
+    let available: string | null = null;
+    if (feature.availableDate) {
+      const d = new Date(feature.availableDate);
+      const utcDate = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      available = d < new Date() ? t("common.availableNow") : formatDateWithOrdinal({ date: utcDate, language });
+    }
+
+    // Photos (swipe or arrows) with availability top left, price top right and the virtual
+    // visit bottom right. The photos keep their frame (Map.css).
+    const photos = (
+      <Box sx={{ position: "relative" }}>
+        {available && <PhotoBadge side="left">{available}</PhotoBadge>}
+        {feature.price && <PhotoBadge side="right">{formatCurrency({ amount: feature.price, language })}</PhotoBadge>}
+        {feature.images?.length ? (
+          <Box className="popup-carousel" sx={{ overflow: "hidden", borderRadius: 1 }}>
+            <ImageCarousel images={feature.images} showPreviews={false} aspectRatio={PHOTO_RATIO} />
+          </Box>
+        ) : (
+          <Box sx={{ aspectRatio: String(PHOTO_RATIO), borderRadius: 1, bgcolor: "action.hover" }} />
+        )}
+        {feature.videoTourLink && (
+          <Link to={link} style={{ textDecoration: "none" }}>
+            <Box
+              sx={{
+                position: "absolute",
+                bottom: 8,
+                right: 8,
+                zIndex: 3,
+                display: "flex",
+                alignItems: "center",
+                gap: 0.25,
+                bgcolor: "rgba(0, 0, 0, 0.65)",
+                color: "#fff",
+                pl: 0.5,
+                pr: 1,
+                py: 0.25,
+                borderRadius: 999,
+                fontSize: "0.72rem",
+                fontWeight: 700,
+                letterSpacing: 0.3,
+                border: "1.5px solid",
+                borderColor: "primary.main",
+              }}
+            >
+              <PlayArrow sx={{ fontSize: 16, color: "primary.main" }} />
+              {t("common.virtualVisit")}
+            </Box>
+          </Link>
+        )}
+      </Box>
+    );
+
+    const facts = [
+      feature.address && { icon: LocationOnOutlined, text: feature.address },
+      feature.bedrooms && { icon: BedOutlined, text: String(feature.bedrooms) },
+      feature.bathrooms && { icon: ShowerOutlined, text: String(feature.bathrooms) },
+      feature.squareFootage && { icon: SpaceDashboardOutlined, text: `${feature.squareFootage} ${t("common.sqft")}` },
+    ].filter(Boolean) as { icon: typeof BedOutlined; text: string }[];
+
+    const details = (
+      <>
+        <Link to={link} style={{ textDecoration: "none", color: "inherit" }}>
+          <Typography
+            variant="h6"
+            component="p"
+            sx={{
+              fontWeight: 700,
+              fontSize: "1.05rem",
+              lineHeight: 1.25,
+              textAlign: "center",
+              display: "-webkit-box",
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+              "&:hover": { textDecoration: "underline" },
+            }}
+          >
+            {title}
+          </Typography>
+        </Link>
+        {!sideways && feature.description && (
+          <Typography variant="body2" sx={{ textAlign: "center", fontSize: "0.8rem", lineHeight: 1.35 }}>
+            {feature.description}
+          </Typography>
+        )}
+        {facts.length > 0 && (
+          <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", columnGap: 1.25, rowGap: 0.25 }}>
+            {facts.map(({ icon: Icon, text }, i) => (
+              <Box key={i} sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
+                <Icon sx={{ fontSize: 18 }} />
+                <Typography variant="caption" sx={{ fontSize: "0.85rem" }}>{text}</Typography>
+              </Box>
+            ))}
+          </Box>
+        )}
+        <Link to={link} style={{ textDecoration: "none" }}>
+          <Button variant="outlined" size="small" sx={{ borderRadius: "999px", px: 1.5, py: 0.25 }}>
+            <Typography variant="button" sx={{ fontSize: 13, mr: 0.75 }}>{t("map.details")}</Typography>
+            <ArrowForward sx={{ fontSize: 18 }} />
+          </Button>
+        </Link>
+      </>
+    );
+
+    // Sideways: photos on the left at the card's full height, details centred on the right.
+    // Upright: photos on top, details centred under them. No close button: a tap on the map
+    // closes the pop-up.
+    return sideways ? (
+      <Paper elevation={2} sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 1, width: 500, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", borderRadius: "12px" }}>
+        <Box sx={{ width: SIDEWAYS_PHOTO_WIDTH, flexShrink: 0 }}>{photos}</Box>
+        <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75 }}>
+          {details}
+        </Box>
+      </Paper>
+    ) : (
+      <Paper elevation={2} sx={{ p: 1, width: { xs: 270, sm: 300, md: 400 }, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", borderRadius: "12px" }}>
+        {photos}
+        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75, mt: 1, mb: 0.5 }}>
+          {details}
+        </Box>
+      </Paper>
+    );
+  }, [popup, sideways, language, t]);
+
   return (
     <div className={zoomOnly ? "map-zoom-only" : undefined} style={{ height: "100%", position: "relative" }}>
-      {popup?.lngLat && map.current && (
-        <Popup lngLat={popup.lngLat} map={map.current}>
-          {popup.content}
+      {popup && popupCard && map.current && (
+        <Popup lngLat={popup.lngLat} map={map.current} maxWidth={sideways ? "none" : "420px"}>
+          {popupCard}
         </Popup>
       )}
       <div ref={mapContainer} style={{ width: "100%", height: "100%" }}></div>

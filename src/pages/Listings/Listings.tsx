@@ -12,6 +12,7 @@ import {
   ToggleButtonGroup,
   Tooltip,
   useMediaQuery,
+  ClickAwayListener,
 } from "@mui/material";
 import ListIcon from "@mui/icons-material/List";
 import { MEDIA_SHORT_QUERY } from "components/Header/Header.styles";
@@ -41,7 +42,7 @@ import { FilterOptions, FilterTypes } from "./Filters/Fitlers.types";
 import { Tune, Help } from "@mui/icons-material";
 import Header from "components/Header";
 import { useLocation, useNavigate } from "react-router-dom";
-import { formatCurrency, formatDateWithOrdinal, photoUrl } from "../../utils";
+import { formatCurrency, formatDateWithOrdinal, photoUrl, unitTitle } from "../../utils";
 import { useGeocodedLocations } from "../../geocode";
 import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "../../components/GetNotified";
@@ -371,6 +372,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
           aria-label={t("listings.filters")}
           aria-pressed={isSidebarOpen}
+          data-filters-toggle
           sx={{
             height: 40,
             minWidth: 48,
@@ -629,8 +631,10 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                             <Grid
                               key={listing.sys.id}
                               item
-                              // Phones held sideways: two cards per row (even the widest ones).
+                              // Two cards per row from tablets held upright (and phones held
+                              // sideways) up; one when the filters panel shares a tablet's width.
                               xs={phoneSideways ? 6 : 12}
+                              sm={isSidebarOpen && !phoneSideways ? 12 : 6}
                               md={phoneSideways || isSidebarOpen ? 6 : 4}
                               xl={isSidebarOpen ? 4 : 3}
                               onMouseOver={() => setActiveListingId(null)}
@@ -663,17 +667,28 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           </ViewInner>
         </View>
 
-        <Sidebar open={isSidebarOpen}>
-          <SidebarHamburger
-            open={isSidebarOpen}
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            aria-label={t("listings.closeFilters")}
-          />
+        {/* A click or tap anywhere outside the open panel closes it (the first one). Windows
+            opened from the panel (Get notified) count as inside. The Filters buttons toggle it
+            themselves. */}
+        <ClickAwayListener
+          onClickAway={(e) => {
+            if (!isSidebarOpen) return;
+            if ((e.target as Element | null)?.closest?.("[data-filters-toggle]")) return;
+            setIsSidebarOpen(false);
+          }}
+        >
+          <Sidebar open={isSidebarOpen}>
+            <SidebarHamburger
+              open={isSidebarOpen}
+              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+              aria-label={t("listings.closeFilters")}
+            />
 
-          <FiltersContainer>
-            <Filters key={filtersResetKey} filters={filters} setFilters={setFilters} options={filterOptions} onClose={() => setIsSidebarOpen(false)} />
-          </FiltersContainer>
-        </Sidebar>
+            <FiltersContainer>
+              <Filters key={filtersResetKey} filters={filters} setFilters={setFilters} options={filterOptions} onClose={() => setIsSidebarOpen(false)} wide={phoneSideways} />
+            </FiltersContainer>
+          </Sidebar>
+        </ClickAwayListener>
 
         <SidebarButton
           color="primary"
@@ -681,6 +696,9 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           active={filtersActive}
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
           aria-label={filtersActive ? t("listings.filtersOn") : t("listings.filters")}
+          data-filters-toggle
+          // Phones held sideways: hidden while the panel fills the screen (it has its own X).
+          sx={phoneSideways && isSidebarOpen ? { display: "none" } : undefined}
         >
           <Tune fontSize="large" />
         </SidebarButton>
@@ -772,7 +790,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
 
                         <Box sx={{ p: 1.5, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0.5 }}>
                           <Typography variant="h6" fontWeight={700} sx={{ textAlign: "center" }}>
-                            {listing.title}
+                            {unitTitle(listing.title, language)}
                           </Typography>
                           {listing.shortKeyDescription && (
                             <Typography variant="body2" sx={{ textAlign: "center", fontStyle: "italic" }}>

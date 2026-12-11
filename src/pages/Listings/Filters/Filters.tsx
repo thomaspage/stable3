@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { PRICE_RANGE } from "../../../constants";
 
-const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
+const Filters = ({ setFilters, options, onClose, wide }: FiltersProps) => {
   const { t } = useTranslation();
 
   // ── Price ──
@@ -172,12 +172,17 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
     }),
   });
 
-  return (
-    <FiltersContainer>
+  // Phones held sideways (wide): everything on one screen, so less space between sections.
+  const sectionTitle = (text: string, first?: boolean) => (
+    <Capitalized style={wide ? { paddingTop: first ? 0 : 10 } : undefined}>{text}</Capitalized>
+  );
+  const sliderPadding = wide ? "6px 12px 0" : "16px 12px 4px";
 
+  const ranges = (
+    <>
       {/* ── PRICE ── */}
-      <Capitalized>{t("common.monthlyRent")}</Capitalized>
-      <div style={{ padding: "16px 12px 4px" }}>
+      {sectionTitle(t("common.monthlyRent"), true)}
+      <div style={{ padding: sliderPadding }}>
         <Slider
           value={prices}
           valueLabelDisplay="off"
@@ -200,7 +205,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
             value={priceMinInput}
             onChange={(e) => setPriceMinInput(e.target.value)}
             onBlur={commitPriceInputs}
-            InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary">{t("filters.perMonth")}</Typography> }}
+            InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary">{wide ? "$" : t("filters.perMonth")}</Typography> }}
             sx={rangeBoxSx(prices[0] !== PRICE_RANGE.MIN)}
             fullWidth
           />
@@ -212,7 +217,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
             value={priceMaxInput}
             onChange={(e) => setPriceMaxInput(e.target.value)}
             onBlur={commitPriceInputs}
-            InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary">{t("filters.perMonth")}</Typography> }}
+            InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary">{wide ? "$" : t("filters.perMonth")}</Typography> }}
             sx={rangeBoxSx(prices[1] !== PRICE_RANGE.MAX)}
             fullWidth
           />
@@ -222,8 +227,8 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
       {/* ── SQUARE FOOTAGE ── */}
       {options.sqftMax > options.sqftMin && (
         <>
-          <Capitalized>{t("filters.size")}</Capitalized>
-          <div style={{ padding: "16px 12px 4px" }}>
+          {sectionTitle(t("filters.size"))}
+          <div style={{ padding: sliderPadding }}>
             <Slider
               value={sqft}
               valueLabelDisplay="off"
@@ -267,10 +272,15 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
         </>
       )}
 
+    </>
+  );
+
+  const choices = (
+    <>
       {/* ── CITY / REGION ── */}
       {options.cities.length > 1 && (
         <>
-          <Capitalized>{t("filters.city")}</Capitalized>
+          {sectionTitle(t("filters.city"), wide)}
           <ButtonsContainer>
             {options.cities.map((city) => (
               <Button
@@ -289,7 +299,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
       {/* ── BEDROOMS ── */}
       {options.bedrooms.length > 0 && (
         <>
-          <Capitalized>{t("common.bedrooms")}</Capitalized>
+          {sectionTitle(t("common.bedrooms"), wide && options.cities.length < 2)}
           <ButtonsContainer>
             {options.bedrooms.map((bedroom) =>
               unavailableChoice(
@@ -314,7 +324,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
       {/* ── BATHROOMS ── */}
       {options.bathrooms.length > 0 && (
         <>
-          <Capitalized>{t("common.bathrooms")}</Capitalized>
+          {sectionTitle(t("common.bathrooms"))}
           <ButtonsContainer>
             {options.bathrooms.map((bathroom) =>
               unavailableChoice(
@@ -336,8 +346,13 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
         </>
       )}
 
-      {/* ── SEARCH + RESET ── */}
-      <div style={{ padding: 12, paddingTop: 26, display: "flex", flexDirection: "column", gap: 10 }}>
+    </>
+  );
+
+  const actions = (
+      /* ── SEARCH + RESET ── */
+      // Sideways: room above for the panel's X (top right corner).
+      <div style={{ padding: wide ? "0" : 12, paddingTop: wide ? 52 : 26, display: "flex", flexDirection: "column", gap: 10 }}>
         {onClose && (
           <Button
             variant="contained"
@@ -346,7 +361,7 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
             disableElevation
             fullWidth
             onClick={onClose}
-            sx={{ height: 48, fontSize: "1rem", padding: "10px 24px", boxSizing: "border-box", border: "1px solid transparent" }}
+            sx={{ height: wide ? 44 : 48, fontSize: wide ? "0.9rem" : "1rem", padding: wide ? "8px 10px" : "10px 24px", whiteSpace: wide ? "nowrap" : undefined, boxSizing: "border-box", border: "1px solid transparent" }}
           >
             {t("filters.search")}
           </Button>
@@ -356,13 +371,13 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
           size="large"
           fullWidth
           onClick={resetToDefault}
-          sx={{ height: 48, fontSize: "1rem", padding: "10px 24px", boxSizing: "border-box" }}
+          sx={{ height: wide ? 44 : 48, fontSize: wide ? "0.9rem" : "1rem", padding: wide ? "8px 10px" : "10px 24px", whiteSpace: wide ? "nowrap" : undefined, boxSizing: "border-box" }}
         >
           {t("filters.reset")}
         </Button>
 
         {/* For visitors who don't find the unit they're looking for. */}
-        <Divider sx={{ mt: 1.5, mb: 0.5 }} />
+        <Divider sx={{ mt: wide ? 0.5 : 1.5, mb: 0.5 }} />
         <Typography color="text.secondary" sx={{ textAlign: "center" }}>
           {t("filters.cantFind")}
         </Typography>
@@ -374,6 +389,32 @@ const Filters = ({ setFilters, options, onClose }: FiltersProps) => {
           sx={{ fontWeight: 700, alignSelf: "center" }}
         />
       </div>
+  );
+
+  // Phones held sideways: the whole screen, in three columns (rent and size | area, bedrooms,
+  // bathrooms | Search, Reset, Get notified), so it all fits without scrolling.
+  if (wide) {
+    return (
+      <FiltersContainer
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.1fr) minmax(180px, 0.75fr)",
+          columnGap: 20,
+          alignItems: "start",
+        }}
+      >
+        <div>{ranges}</div>
+        <div>{choices}</div>
+        <div>{actions}</div>
+      </FiltersContainer>
+    );
+  }
+
+  return (
+    <FiltersContainer>
+      {ranges}
+      {choices}
+      {actions}
     </FiltersContainer>
   );
 };

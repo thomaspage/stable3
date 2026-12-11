@@ -252,23 +252,21 @@ const Header = ({
 
           <ApplyButton label={applyLabel} fullWidth />
 
-          {showBell && (
-            <GetNotifiedButton
-              source={`header-menu${sourceSuffix}`}
-              variant="outlined"
-              color="primary"
-              size="large"
-              fullWidth
-              sx={MENU_BUTTON_SX}
-            />
-          )}
-
-          {/* Settings under a line: light / dark, with its name. */}
-          {setMode && (
-            <>
-              <Divider sx={{ my: 0.5 }} />
-              <ThemeSelector setMode={setMode} labeled />
-            </>
+          {/* Under a line: Get notified (3/4) and light / dark (the moon, 1/4) on one row. */}
+          {(showBell || setMode) && <Divider sx={{ my: 0.5 }} />}
+          {showBell ? (
+            <Box sx={{ display: "flex", gap: 1 }}>
+              <GetNotifiedButton
+                source={`header-menu${sourceSuffix}`}
+                variant="outlined"
+                color="primary"
+                size="large"
+                sx={{ ...MENU_BUTTON_SX, flex: "1 1 auto", width: "auto", minWidth: 0, px: 1, whiteSpace: "nowrap", fontSize: "0.9rem", letterSpacing: "0.01em" }}
+              />
+              {setMode && <ThemeSelector setMode={setMode} menuIcon />}
+            </Box>
+          ) : (
+            setMode && <ThemeSelector setMode={setMode} labeled />
           )}
         </MobileDrawerContent>
       </Drawer>

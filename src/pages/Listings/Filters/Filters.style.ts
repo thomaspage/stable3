@@ -14,5 +14,6 @@ export const Capitalized = styled(Typography)({
 
 export const ButtonsContainer = styled("div")({
   display: "flex",
+  flexWrap: "wrap",
   gap: 5,
 });

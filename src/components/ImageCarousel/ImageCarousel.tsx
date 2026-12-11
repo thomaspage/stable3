@@ -118,6 +118,29 @@ const ImageCarousel = ({
       return add.length ? new Set([...Array.from(prev), ...add]) : prev;
     });
 
+  // The arrows follow the carousel's width: full size (44 px) on wide photos, smaller on
+  // narrow ones (map pop-ups, listing cards on smaller screens), never under 18 px.
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [arrowSize, setArrowSize] = useState<number | null>(null);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => {
+      const width = el.clientWidth;
+      if (width) setArrowSize(Math.round(Math.min(44, Math.max(18, width * 0.085))));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const arrowStyle = arrowSize
+    ? ({
+        "--swiper-navigation-size": `${arrowSize}px`,
+        "--swiper-navigation-sides-offset": `${Math.round(arrowSize / 4)}px`,
+      } as React.CSSProperties)
+    : undefined;
+
   // Determine whether to show previews: explicit prop or fallback to false
   const shouldShowPreviews = showPreviews ?? false;
 
@@ -148,8 +171,9 @@ const ImageCarousel = ({
 
   return (
     <ImageCarouselContainer
+      ref={containerRef}
       className={className}
-      style={{ margin: "auto", ...(style || {}) }}
+      style={{ margin: "auto", ...arrowStyle, ...(style || {}) }}
       onMouseEnter={keyboard === "hover" ? () => { hoverEntry.current.hovered = true; } : undefined}
       onMouseLeave={keyboard === "hover" ? () => { hoverEntry.current.hovered = false; } : undefined}
     >

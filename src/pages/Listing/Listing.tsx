@@ -27,7 +27,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Amenity } from "../../types";
-import { formatCurrency, formatDateWithOrdinal, photoUrl } from "../../utils";
+import { formatCurrency, formatDateWithOrdinal, photoUrl, unitTitle } from "../../utils";
 import {
   AmenitiesContainer,
   AmenitiesList,
@@ -470,7 +470,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     errorPolicy: "all",
   });
 
-  usePageTitle(data?.listing?.title ? PAGE_TITLES.unit(data.listing.title) : null);
+  usePageTitle(data?.listing?.title ? PAGE_TITLES.unit(unitTitle(data.listing.title, language)) : null);
 
   // Visitor statistics: which units people look at (once per unit opened).
   const viewedId = data?.listing && !data.listing.rented ? data.listing.sys.id : null;
@@ -550,7 +550,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         });
 
   const shareUrl = `${window.location.origin}/listings/${id}`;
-  const shareText = `${t("listing.shareText", { title: data.listing.title })}${formattedDate ? ` (${formattedDate})` : ""}`;
+  const shareText = `${t("listing.shareText", { title: unitTitle(data.listing.title, language) })}${formattedDate ? ` (${formattedDate})` : ""}`;
 
   return (
     <ListingContainer>
@@ -938,7 +938,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             }}
           >
             {/* The page's main heading (h1) for search engines and screen readers; looks the same. */}
-            <TitleText variantMapping={{ body1: "h1" }}>{data.listing.title}</TitleText>
+            <TitleText variantMapping={{ body1: "h1" }}>{unitTitle(data.listing.title, language)}</TitleText>
             <Divider sx={{ my: 0.25 }} />
             <Box
               sx={{

@@ -18,6 +18,7 @@ import { ArrowBack, CheckCircleOutline, Close, MoreHoriz, QrCode2, Send, Share }
 import { QRCodeSVG } from "qrcode.react";
 import { EXTERNAL_URLS } from "../../constants";
 import { track } from "../../analytics";
+import { unitTitle } from "../../utils";
 import SpamWarning from "../SpamWarning";
 import { useTranslation } from "react-i18next";
 
@@ -142,7 +143,9 @@ const ShareButton = ({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(preview?.error ?? null);
 
-  const message = text || tr("listing.shareText", { title });
+  // Shown in the visitor's language ("Unité" in French); statistics keep the English title.
+  const shownTitle = unitTitle(title, i18n.language);
+  const message = text || tr("listing.shareText", { title: shownTitle });
   const enc = encodeURIComponent;
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
@@ -181,7 +184,7 @@ const ShareButton = ({
   /** Returns true when the phone's share sheet handled it (shared or dismissed). */
   const nativeShare = async () => {
     try {
-      await navigator.share({ title, text: message, url });
+      await navigator.share({ title: shownTitle, text: message, url });
       return true;
     } catch (err: any) {
       return err?.name === "AbortError";
@@ -230,7 +233,7 @@ const ShareButton = ({
         { id: "qr", label: tr("share.qr"), onClick: () => setView("qr") },
       ];
 
-  const mailtoHref = `mailto:${enc(toEmail.trim())}?subject=${enc(title)}&body=${enc(`${message}\n\n${url}`)}`;
+  const mailtoHref = `mailto:${enc(toEmail.trim())}?subject=${enc(shownTitle)}&body=${enc(`${message}\n\n${url}`)}`;
 
   const sendEmail = async (e: FormEvent) => {
     e.preventDefault();
@@ -325,7 +328,7 @@ const ShareButton = ({
             <DialogContent sx={{ textAlign: "center", pb: 3 }}>
               <Typography color="text.secondary">{tr("share.knowSomeone")}</Typography>
               <Typography color="text.secondary" sx={{ mb: 2.5 }}>
-                {tr("share.sendThemBefore")}<strong>{title}</strong>{tr("share.sendThemAfter")}
+                {tr("share.sendThemBefore")}<strong>{shownTitle}</strong>{tr("share.sendThemAfter")}
               </Typography>
 
               <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1, mb: 2 }}>
@@ -477,7 +480,7 @@ const ShareButton = ({
             </DialogTitle>
             <DialogContent sx={{ textAlign: "center", pb: 3 }}>
               <Typography color="text.secondary" sx={{ mb: 2.5 }}>
-                {tr("share.qrBefore")}<strong>{title}</strong>{tr("share.qrAfter")}
+                {tr("share.qrBefore")}<strong>{shownTitle}</strong>{tr("share.qrAfter")}
               </Typography>
               <Box sx={{ display: "inline-block", p: 1.5, bgcolor: "#fff", borderRadius: 2, lineHeight: 0 }}>
                 <BrandedQr value={url} />

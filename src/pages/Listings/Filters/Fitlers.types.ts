@@ -20,6 +20,8 @@ export interface FiltersProps {
   setFilters: (filters: FilterTypes) => void;
   options: FilterOptions;
   onClose?: () => void;
+  /** Phones held sideways: the panel fills the screen, laid out in columns. */
+  wide?: boolean;
 }
 
 export interface FilterTypes {

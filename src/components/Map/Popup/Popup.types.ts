@@ -11,4 +11,6 @@ export interface PopupProps {
   children: ReactNode;
   /** Reference to the Mapbox map instance */
   map: mapboxgl.Map;
+  /** Widest the pop-up may be (CSS), "420px" unless given; "none" lets the card decide. */
+  maxWidth?: string;
 }

@@ -103,3 +103,13 @@ export const formatDateWithOrdinal = ({
     return formatDate({ date, language });
   }
 };
+
+/**
+ * A unit's title in the visitor's language. Titles are written once, in English (the address
+ * and unit number: "459 La Verendrye Est. Unit #2"); in French only "Unit" becomes "Unité".
+ * Safe to apply twice. Forms and statistics keep the English title.
+ */
+export const unitTitle = (title: string | null | undefined, language: string): string => {
+  const text = title || "";
+  return language?.startsWith("fr") ? text.replace(/\bUnit(?![A-Za-zÀ-ÿ])/g, "Unité") : text;
+};

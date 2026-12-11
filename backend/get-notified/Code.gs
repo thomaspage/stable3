@@ -238,6 +238,16 @@ function lang_(value) {
   return String(value || '').toLowerCase().indexOf('fr') === 0 ? 'fr' : 'en';
 }
 
+/**
+ * A unit's title in a language. Titles are written once, in English (the address and unit
+ * number: "459 La Verendrye Est. Unit #2"); in French only "Unit" becomes "Unité", like the
+ * website. Emails to the owner keep the English title.
+ */
+function unitTitle_(title, lang) {
+  var text = String(title || '');
+  return lang_(lang) === 'fr' ? text.replace(/\bUnit(?![A-Za-z\u00C0-\u00FF])/g, 'Unit\u00e9') : text;
+}
+
 /** Text in a language, with {placeholders} filled in. */
 function tx_(lang, key, vars) {
   var s = (I18N_[lang_(lang)] || I18N_.en)[key];
@@ -708,7 +718,8 @@ function sendVisitConfirmation_(visit, opts) {
   var lang = lang_(visit.language);
   var fields = visit.visitorFields || visit.fields;
   var url = c.siteUrl + '/listings/' + visit.listingId + (lang === 'fr' ? '?lang=fr' : '');
-  var intro = tx_(lang, 'visitIntro', { title: visit.listingTitle });
+  var shownTitle = unitTitle_(visit.listingTitle, lang);
+  var intro = tx_(lang, 'visitIntro', { title: shownTitle });
   var question = tx_(lang, 'visitQuestion');
   var summaryTitle = tx_(lang, 'visitSummary');
   var colon = lang === 'fr' ? ' : ' : ': ';
@@ -729,7 +740,7 @@ function sendVisitConfirmation_(visit, opts) {
     .map(function (k) { return k + colon + String(fields[k]).replace(/^\n/, ''); }).join('\n');
   return sendMail_({
     to: visit.test ? reportTo_() : visit.email,
-    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + tx_(lang, 'visitSubject', { title: visit.listingTitle }),
+    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + tx_(lang, 'visitSubject', { title: shownTitle }),
     htmlBody: layout_(rows, footer),
     body: tx_(lang, 'visitHeading') + '\n\n' + intro + '\n\n' + tx_(lang, 'viewUnitText', { url: url }) +
       '\n\n' + summaryTitle + colon.replace(/ $/, '') + '\n' + summaryText + '\n\n' + tx_(lang, 'thankYou') +
@@ -1556,7 +1567,7 @@ function unitParts_(listing, lang) {
   ].filter(Boolean).join(' · ');
   var price = listing.price ? formatPrice_(listing.price, lang) + tx_(lang, 'perMonth') : '';
   var when = availability_(listing.availableDate, lang);
-  var title = listing.title || tx_(lang, 'unitFallback');
+  var title = unitTitle_(listing.title, lang) || tx_(lang, 'unitFallback');
   var map = staticMap_(listing);
   var availabilityLine = when.now ? tx_(lang, 'availableNow') : tx_(lang, 'availableFrom', { date: when.date });
   var description = (lang === 'fr' && listing.shortKeyDescriptionFr) || listing.shortKeyDescription || '';

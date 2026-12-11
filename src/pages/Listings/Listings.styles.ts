@@ -1,5 +1,9 @@
 import { IconButton, styled } from "@mui/material";
 import Hamburger from "../../components/Hamburger";
+import { MEDIA_SHORT_QUERY } from "../../components/Header/Header.styles";
+
+// Phones held sideways.
+const MEDIA_SHORT = `@media ${MEDIA_SHORT_QUERY}`;
 
 export const ListingsContainer = styled("div")({
   display: "flex",
@@ -79,6 +83,19 @@ export const Sidebar = styled("div")<{ open: boolean }>(({ theme, open }) => ({
           display: "none",
         }),
   },
+
+  // Phones held sideways: the whole screen, like on phones held upright (the filters are
+  // laid out in columns so they fit without scrolling).
+  [MEDIA_SHORT]: open
+    ? {
+        background: theme.palette.background.paper,
+        position: "fixed",
+        inset: 0,
+        zIndex: theme.zIndex.modal,
+        overflowY: "auto",
+        padding: "16px 24px",
+      }
+    : {},
 }));
 
 export const View = styled("div")<{ $sidebarOpen: boolean }>(({ $sidebarOpen }) => ({
@@ -129,5 +146,12 @@ export const SidebarHamburger = styled(Hamburger)(({ theme }) => ({
   alignSelf: "flex-end",
   [theme.breakpoints.up("sm")]: {
     display: "none",
+  },
+  // Phones held sideways: the X in the top right corner, outside the columns.
+  [MEDIA_SHORT]: {
+    display: "inline-flex",
+    position: "absolute",
+    top: 10,
+    right: 10,
   },
 }));

@@ -11,41 +11,45 @@ const GAP_ABOVE_MARKER = 15;
  * Always above its marker; when it opens, the map glides so the pop-up is in the middle of
  * the map, whole and readable on every screen (a phone held sideways has little height).
  */
-export const Popup = ({ children, lngLat, map }: PopupProps) => {
+export const Popup = ({ children, lngLat, map, maxWidth = "420px" }: PopupProps) => {
   const popupRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!popupRef.current) return;
 
-    // Create and configure Mapbox popup
-    const popup = new mapboxgl.Popup({ maxWidth: "420px", anchor: "bottom" })
+    // No close button (×): a tap anywhere on the map closes the pop-up, on every screen.
+    const popup = new mapboxgl.Popup({ maxWidth, anchor: "bottom", closeButton: false })
       .setLngLat(lngLat)
       .setOffset([0, -GAP_ABOVE_MARKER])
       .setDOMContent(popupRef.current)
       .addTo(map);
 
     // Center it: the marker goes half the pop-up's height (plus the gap) below the middle, so
-    // the pop-up's own middle is the map's middle. (Measured right away: the pop-up is laid out
-    // as soon as it's added.)
-    const height = popup.getElement()?.getBoundingClientRect().height || 0;
+    // the pop-up's own middle is the map's middle. (The pop-up is laid out as soon as it's
+    // added, so its height can be measured right away.)
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const center = () =>
+    const center = () => {
+      const height = popup.getElement()?.getBoundingClientRect().height || 0;
       map.easeTo({
         center: lngLat,
         offset: [0, Math.round(height / 2) + GAP_ABOVE_MARKER],
         duration: reduceMotion ? 0 : 450,
       });
+    };
     // Not while the map's style is (re)loading (e.g. right after light/dark changes): moving then
     // trips the map library. It glides as soon as the map is ready.
     if (map.isStyleLoaded()) center();
     else map.once("idle", center);
+    // The map changed size (phone turned, window resized): centred again in the new space.
+    map.on("resize", center);
 
     // Cleanup: remove popup when component unmounts or dependencies change
     return () => {
       map.off("idle", center);
+      map.off("resize", center);
       popup.remove();
     };
-  }, [children, lngLat, map]);
+  }, [children, lngLat, map, maxWidth]);
 
   return (
     <div style={{ display: "none" }}>

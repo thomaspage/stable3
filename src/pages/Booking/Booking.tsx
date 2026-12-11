@@ -31,7 +31,7 @@ import {
   KeyboardArrowLeft,
   KeyboardArrowRight,
 } from "@mui/icons-material";
-import { formatCurrency, formatDateWithOrdinal } from "../../utils";
+import { formatCurrency, formatDateWithOrdinal, unitTitle } from "../../utils";
 import { BookingContainer, FormRow } from "./Booking.styles";
 import { useParams, useNavigate } from "react-router-dom";
 import ImageCarousel from "../../components/ImageCarousel";
@@ -336,7 +336,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     skip: !id,
     errorPolicy: "all",
   });
-  usePageTitle(listingData?.listing?.title ? PAGE_TITLES.booking(listingData.listing.title) : null);
+  usePageTitle(listingData?.listing?.title ? PAGE_TITLES.booking(unitTitle(listingData.listing.title, language)) : null);
   const navigate = useNavigate();
 
   const images = listingData?.listing?.imagesCollection?.items?.filter(Boolean) ?? [];
@@ -758,7 +758,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                 onClick={() => navigate(`/listings/${id}`)}
                 sx={{ textAlign: "center", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}
               >
-                {listingData.listing.title}
+                {unitTitle(listingData.listing.title, language)}
               </Typography>
 
               {listingData.listing.shortKeyDescription && (
