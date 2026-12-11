@@ -47,6 +47,7 @@ import {
 import Header from "components/Header";
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import PhotoViewer from "components/PhotoViewer/PhotoViewer";
+import { fitTitle, titleBox } from "components/unitTitleFit";
 import Map from "components/Map";
 import { EXTERNAL_URLS } from "../../constants";
 import { AMENITY_LABELS_FR, LEGACY_AMENITY_LABELS, MAIN_APPLIANCE_NAMES_FR } from "./amenitiesFr";
@@ -921,10 +922,11 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               gap: 0.5,
               height: "100%",
               justifyContent: "center",
+              ...titleBox,
             }}
           >
             {/* The page's main heading (h1) for search engines and screen readers; looks the same. */}
-            <TitleText variantMapping={{ body1: "h1" }}>{unitTitle(data.listing.title, language)}</TitleText>
+            <TitleText variantMapping={{ body1: "h1" }} sx={fitTitle(1.35)}>{unitTitle(data.listing.title, language)}</TitleText>
             <Divider sx={{ my: 0.25 }} />
             <Box
               sx={{

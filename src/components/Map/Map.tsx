@@ -19,6 +19,7 @@ import SpaceDashboardOutlined from '@mui/icons-material/SpaceDashboardOutlined';
 
 import LocationOnOutlined from '@mui/icons-material/LocationOnOutlined';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, SINGLE_LISTING_ZOOM } from "../../constants";
+import { fitTitle, titleBox } from "../unitTitleFit";
 import { track } from "../../analytics";
 
 // The map library is only downloaded when a map is shown (see ./index.tsx), so its key is
@@ -349,21 +350,21 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
 
     const details = (
       <>
-        <Link to={link} style={{ textDecoration: "none", color: "inherit" }}>
+        {/* One line: upright, sized to the card's width (fits the longest title allowed);
+            sideways, the column is made wide enough for it. */}
+        <Link to={link} style={{ textDecoration: "none", color: "inherit", display: "block", maxWidth: "100%" }}>
           <Typography
             variant="h6"
             component="p"
             className="popup-title"
             sx={{
               fontWeight: 700,
-              fontSize: "1.05rem",
               lineHeight: 1.25,
               textAlign: "center",
-              display: "-webkit-box",
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: "vertical",
-              overflow: "hidden",
               "&:hover": { textDecoration: "underline" },
+              ...(sideways
+                ? { fontSize: "1.05rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }
+                : fitTitle(1.05)),
             }}
           >
             {title}
@@ -393,9 +394,9 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
       </>
     );
 
-    // Sideways: the details column takes its width from its text. If everything (title, facts,
-    // labels, button) fits on single lines within 272 px, the column is exactly that wide (at
-    // least 200). Otherwise the title goes on two balanced lines in a narrower column.
+    // Sideways: the details column takes its width from its text: as wide as the longest of
+    // title, facts, labels and button on one line (200 to 280 px; the longest title allowed
+    // fits in 280). Facts longer than that wrap under each other.
     const price = feature.price ? formatCurrency({ amount: feature.price, language }) : "";
     const ff = theme.typography.fontFamily;
     const titleW = textWidth(title, `700 16.8px ${ff}`) + title.length * 0.13 + 6;
@@ -404,11 +405,7 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     const labelW = (s: string) => (s ? textWidth(s, `700 12px ${ff}`) + 14 : 0);
     const labelsW = labelW(available || "") + labelW(price) + 16;
     const buttonW = textWidth(t("map.details"), `500 13px ${ff}`) + 54;
-    const oneLine = Math.max(titleW, factsW, labelsW, buttonW);
-    const columnW = oneLine <= 272
-      ? Math.ceil(Math.max(200, oneLine))
-      : Math.round(Math.min(250, Math.max(200, titleW * 0.56, labelsW, buttonW, factsW * 0.6)));
-    const oneLineTitle = titleW <= columnW;
+    const columnW = Math.ceil(Math.min(280, Math.max(200, titleW, factsW, labelsW, buttonW)));
 
     // Sideways: photos on the left, the details centred beside them (as one block, so the gaps
     // are the same whatever the text). The labels sit in a row on top: availability on the
@@ -426,7 +423,6 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
             flexDirection: "column",
             alignItems: "center",
             gap: 1,
-            "& .popup-title": oneLineTitle ? { whiteSpace: "nowrap" } : { textWrap: "balance" },
           }}
         >
           {(available || feature.price) && (
@@ -443,7 +439,7 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
     ) : (
       <Paper elevation={2} sx={{ p: 1, width: { xs: 270, sm: 300, md: 400 }, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", borderRadius: "12px" }}>
         {photos}
-        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75, mt: 1, mb: 0.5 }}>
+        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75, mt: 1, mb: 0.5, ...titleBox }}>
           {details}
         </Box>
       </Paper>

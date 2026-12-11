@@ -71,20 +71,15 @@ export const TitleContainer = styled("div")({
 });
 
 // Title text — allowed to wrap so long addresses stay fully readable in narrow layouts
+// Title text: one line, sized to fit the longest title allowed (see components/unitTitleFit).
 export const TitleText = styled(Typography)(({ theme }) => ({
   fontWeight: 700,
-  fontSize: "1.35rem",
   marginBottom: 0,
   minWidth: 0,
   textAlign: "center",
   paddingTop: 0,
   lineHeight: 1.2,
-  wordBreak: "break-word",
-  [theme.breakpoints.down("md")]: {
-    fontSize: "1.30rem",
-  },
   [theme.breakpoints.down("sm")]: {
-    fontSize: "1.15rem",
     paddingTop: 6,
   },
 }));

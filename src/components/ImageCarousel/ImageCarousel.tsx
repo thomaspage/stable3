@@ -148,11 +148,13 @@ const ImageCarousel = ({
       } as React.CSSProperties)
     : undefined;
 
-  // swipeHint: on touch screens, once the carousel is mostly on screen, the photo slides a
-  // little to the left (the edge of the next photo shows) and back. Not with reduced motion.
+  // swipeHint: on touch screens and phone/tablet widths (so also in the test pages' phone
+  // frames), once the carousel is mostly on screen, the photo slides a little to the left (the
+  // edge of the next photo shows) and back. Not on wide screens with a mouse (they have the
+  // arrows), nor with reduced motion.
   useEffect(() => {
     if (!swipeHint || !swiperInstance || images.length < 2) return;
-    if (!window.matchMedia?.("(hover: none)").matches) return;
+    if (!window.matchMedia?.("(hover: none), (max-width: 899.95px)").matches) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const el = containerRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;

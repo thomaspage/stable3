@@ -43,6 +43,7 @@ import { Tune, Help } from "@mui/icons-material";
 import Header from "components/Header";
 import { useLocation, useNavigate } from "react-router-dom";
 import { formatCurrency, formatDateWithOrdinal, photoUrl, unitTitle } from "../../utils";
+import { fitTitle, titleBox } from "../../components/unitTitleFit";
 import { useGeocodedLocations } from "../../geocode";
 import { EXTERNAL_URLS } from "../../constants";
 import GetNotifiedButton from "../../components/GetNotified";
@@ -711,7 +712,8 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         // One unit left: a narrow window instead of a wide one with a single card.
         maxWidth={(data?.listingCollection?.items?.filter((l: any) => !l.rented).length ?? 0) <= 1 ? "xs" : "md"}
         fullWidth
-        PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
+        // Phones: narrow side margins, so the unit titles keep a readable size on one line.
+        PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main", mx: { xs: 1, sm: 4 }, width: { xs: "calc(100% - 16px)", sm: "calc(100% - 64px)" } } }}
         slotProps={{ backdrop: { sx: { backgroundColor: "rgba(0, 0, 0, 0.75)" } } }}
       >
         <DialogTitle sx={{ pb: 0.5, textAlign: "center", fontSize: "1.75rem", fontWeight: 700 }}>
@@ -720,7 +722,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
             {t("listings.pickSub")}
           </Typography>
         </DialogTitle>
-        <DialogContent sx={{ pt: "12px !important" }}>
+        <DialogContent sx={{ pt: "12px !important", px: { xs: 1.5, sm: 3 } }}>
           {(() => {
             const available = (data?.listingCollection?.items?.filter((l: any) => !l.rented) ?? []).slice().reverse();
             if (!available.length) {
@@ -789,8 +791,8 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                           )}
                         </Box>
 
-                        <Box sx={{ p: 1.5, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0.5 }}>
-                          <Typography variant="h6" fontWeight={700} sx={{ textAlign: "center" }}>
+                        <Box sx={{ p: { xs: 1, sm: 1.5 }, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0.5, ...titleBox }}>
+                          <Typography variant="h6" fontWeight={700} sx={{ ...fitTitle(1.25), textAlign: "center" }}>
                             {unitTitle(listing.title, language)}
                           </Typography>
                           {listing.shortKeyDescription && (

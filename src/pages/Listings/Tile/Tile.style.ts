@@ -44,10 +44,9 @@ export const TileInner = styled('div')<{ $rented: boolean }>(
 );
 
 
+// One line, sized to fit the longest title allowed (see components/unitTitleFit).
 export const Title = styled(Typography)({
-  fontSize: "1.5rem",
   fontWeight: 700,
-  textWrap: "balance"
 });
 
 export const Description = styled(Typography)({
@@ -62,6 +61,8 @@ export const Description = styled(Typography)({
 
 export const TileContent = styled("div")({
   padding: "10px 10px 15px 10px",
+  // The title's size follows this box's width.
+  containerType: "inline-size",
 })
 
 export const AvailabilityBadge = styled(Typography).attrs({variant: "caption"})(({theme}) => ({

@@ -11,6 +11,7 @@ import {
 } from "./Tile.style";
 import { TileProps } from "./Tile.types";
 import { formatCurrency, formatDateWithOrdinal, unitTitle } from "../../../utils";
+import { fitTitle } from "../../../components/unitTitleFit";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { NoPhotography, PlayArrow } from "@mui/icons-material";
@@ -156,7 +157,7 @@ const Tile = ({
         <TileContent>
           {title && (
             <Link to={`/listings/${id}`} style={{ textDecoration: "none", color: "inherit" }}>
-              <Title color="text" sx={{ "&:hover": { textDecoration: "underline" } }}>{unitTitle(title, language)}</Title>
+              <Title color="text" sx={{ ...fitTitle(1.5), "&:hover": { textDecoration: "underline" } }}>{unitTitle(title, language)}</Title>
             </Link>
           )}
           {description && <Description color="text">{description}</Description>}

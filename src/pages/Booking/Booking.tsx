@@ -32,6 +32,7 @@ import {
   KeyboardArrowRight,
 } from "@mui/icons-material";
 import { formatCurrency, formatDateWithOrdinal, unitTitle } from "../../utils";
+import { fitTitle, titleBox } from "../../components/unitTitleFit";
 import { BookingContainer, FormRow } from "./Booking.styles";
 import { useParams, useNavigate } from "react-router-dom";
 import ImageCarousel from "../../components/ImageCarousel";
@@ -751,12 +752,12 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1.5 }}>
 
             {/* Details card */}
-            <Paper elevation={3} sx={{ borderRadius: 3, overflow: "hidden", padding: "12px 16px 14px", display: "flex", flexDirection: "column", gap: 0.75 }}>
+            <Paper elevation={3} sx={{ borderRadius: 3, overflow: "hidden", padding: "12px 16px 14px", display: "flex", flexDirection: "column", gap: 0.75, ...titleBox }}>
               <Typography
                 variant="h6"
                 fontWeight={700}
                 onClick={() => navigate(`/listings/${id}`)}
-                sx={{ textAlign: "center", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}
+                sx={{ ...fitTitle(1.25), textAlign: "center", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}
               >
                 {unitTitle(listingData.listing.title, language)}
               </Typography>
