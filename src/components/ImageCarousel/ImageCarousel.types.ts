@@ -27,4 +27,7 @@ export interface ImageCarouselProps {
      * first one on the page when the mouse isn't over any (the listings page cards).
      */
     keyboard?: "always" | "hover";
+    /** Touch screens: the first time it's on screen, the photo slides a little to the left
+     *  (showing the edge of the next one) and back, to show it can be swiped. */
+    swipeHint?: boolean;
 }

@@ -59,6 +59,12 @@ const SlideContent = ({
   );
 };
 
+// ── Swipe hint ──
+// Only the first few carousels on the page give the hint, once each, so scrolling a long list
+// doesn't make every card move.
+const SWIPE_HINTS_PER_PAGE = 2;
+let swipeHintsShown = 0;
+
 // ── Arrow keys ──
 // Carousels with keyboard="hover" (listing cards) share one key listener: the arrow keys
 // move the card under the mouse, or the first card on the page when none is hovered.
@@ -103,6 +109,7 @@ const ImageCarousel = ({
   style,
   startIndex,
   keyboard,
+  swipeHint,
 }: ImageCarouselProps) => {
   const [swiperInstance, setSwiperInstance] = useState<any | null>(null);
   const hoverEntry = useRef<HoverCarousel>({ swiper: null, hovered: false });
@@ -140,6 +147,47 @@ const ImageCarousel = ({
         "--swiper-navigation-sides-offset": `${Math.round(arrowSize / 4)}px`,
       } as React.CSSProperties)
     : undefined;
+
+  // swipeHint: on touch screens, once the carousel is mostly on screen, the photo slides a
+  // little to the left (the edge of the next photo shows) and back. Not with reduced motion.
+  useEffect(() => {
+    if (!swipeHint || !swiperInstance || images.length < 2) return;
+    if (!window.matchMedia?.("(hover: none)").matches) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const timers: number[] = [];
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        if (swipeHintsShown >= SWIPE_HINTS_PER_PAGE) return;
+        swipeHintsShown += 1;
+        const s = swiperInstance;
+        timers.push(
+          window.setTimeout(() => {
+            if (s.destroyed || s.animating || s.activeIndex !== 0) return;
+            const start = s.translate;
+            s.setTransition(380);
+            s.setTranslate(start - Math.round(el.clientWidth * 0.14));
+            timers.push(
+              window.setTimeout(() => {
+                if (s.destroyed || s.activeIndex !== 0) return;
+                s.setTransition(420);
+                s.setTranslate(start);
+              }, 450)
+            );
+          }, 600)
+        );
+      },
+      { threshold: 0.7 }
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [swipeHint, swiperInstance, images.length]);
 
   // Determine whether to show previews: explicit prop or fallback to false
   const shouldShowPreviews = showPreviews ?? false;

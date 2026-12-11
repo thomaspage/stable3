@@ -35,7 +35,17 @@ const PHOTO_RATIO = 1.6;
 // The sideways card: photos (so 165 px high, the card's full height) and a narrower column
 // of details beside them.
 const SIDEWAYS_PHOTO_WIDTH = 256;
-const SIDEWAYS_TEXT_WIDTH = 232;
+
+// Width of a line of text in the site's font, so the sideways card's details column can be
+// sized to its own text (no empty space beside short titles, balanced lines for long ones).
+let measureCanvas: HTMLCanvasElement | null = null;
+const textWidth = (text: string, font: string) => {
+  measureCanvas = measureCanvas || document.createElement("canvas");
+  const ctx = measureCanvas.getContext("2d");
+  if (!ctx) return text.length * 8;
+  ctx.font = font;
+  return ctx.measureText(text).width;
+};
 
 /** A small label (availability, price): in a corner of the photos (side given), or in the
  *  flow (the sideways card's label row). In dark mode a lighter grey without shadow, so it
@@ -343,6 +353,7 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
           <Typography
             variant="h6"
             component="p"
+            className="popup-title"
             sx={{
               fontWeight: 700,
               fontSize: "1.05rem",
@@ -382,22 +393,49 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
       </>
     );
 
-    // Sideways: photos on the left at the card's full height, details centred on the right.
-    // Upright: photos on top, details centred under them. No close button: a tap on the map
-    // closes the pop-up.
-    // Sideways, the labels move off the photos into a row above the details: availability on
-    // the left, price on the right.
+    // Sideways: the details column takes its width from its text. If everything (title, facts,
+    // labels, button) fits on single lines within 272 px, the column is exactly that wide (at
+    // least 200). Otherwise the title goes on two balanced lines in a narrower column.
+    const price = feature.price ? formatCurrency({ amount: feature.price, language }) : "";
+    const ff = theme.typography.fontFamily;
+    const titleW = textWidth(title, `700 16.8px ${ff}`) + title.length * 0.13 + 6;
+    // (Icon 18 + gap 2, the text with its 0.45 px letter spacing; 10 px between facts.)
+    const factsW = facts.reduce((sum, f) => sum + 20 + textWidth(f.text, `400 13.6px ${ff}`) + f.text.length * 0.46, 0) + 10 * Math.max(0, facts.length - 1) + 4;
+    const labelW = (s: string) => (s ? textWidth(s, `700 12px ${ff}`) + 14 : 0);
+    const labelsW = labelW(available || "") + labelW(price) + 16;
+    const buttonW = textWidth(t("map.details"), `500 13px ${ff}`) + 54;
+    const oneLine = Math.max(titleW, factsW, labelsW, buttonW);
+    const columnW = oneLine <= 272
+      ? Math.ceil(Math.max(200, oneLine))
+      : Math.round(Math.min(250, Math.max(200, titleW * 0.56, labelsW, buttonW, factsW * 0.6)));
+    const oneLineTitle = titleW <= columnW;
+
+    // Sideways: photos on the left, the details centred beside them (as one block, so the gaps
+    // are the same whatever the text). The labels sit in a row on top: availability on the
+    // left, price on the right. Upright: photos on top, details centred under them. No close
+    // button: a tap on the map closes the pop-up.
     return sideways ? (
-      <Paper elevation={2} sx={{ position: "relative", display: "flex", alignItems: "stretch", gap: 1.5, p: 1, pr: 1.25, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", borderRadius: "12px" }}>
+      <Paper elevation={2} sx={{ position: "relative", display: "flex", alignItems: "center", gap: 1.5, p: 1, pr: 1.5, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", borderRadius: "12px" }}>
         <Box sx={{ width: SIDEWAYS_PHOTO_WIDTH, flexShrink: 0 }}>{photos}</Box>
-        <Box sx={{ width: SIDEWAYS_TEXT_WIDTH, flexShrink: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75 }}>
+        <Box
+          sx={{
+            width: columnW,
+            flexShrink: 1,
+            minWidth: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 1,
+            "& .popup-title": oneLineTitle ? { whiteSpace: "nowrap" } : { textWrap: "balance" },
+          }}
+        >
           {(available || feature.price) && (
             <Box sx={{ alignSelf: "stretch", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
               {available ? <PhotoBadge>{available}</PhotoBadge> : <span />}
-              {feature.price && <PhotoBadge>{formatCurrency({ amount: feature.price, language })}</PhotoBadge>}
+              {price && <PhotoBadge>{price}</PhotoBadge>}
             </Box>
           )}
-          <Box sx={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0.75 }}>
+          <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75 }}>
             {details}
           </Box>
         </Box>
@@ -410,7 +448,7 @@ const Map = ({ features, onPopupClick, allowMarkerPopups = true, zoomOnly = fals
         </Box>
       </Paper>
     );
-  }, [popup, sideways, language, t]);
+  }, [popup, sideways, language, t, theme.typography.fontFamily]);
 
   return (
     <div className={zoomOnly ? "map-zoom-only" : undefined} style={{ height: "100%", position: "relative" }}>

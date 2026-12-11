@@ -1,4 +1,4 @@
-import { Container, ImageList, Modal, Typography } from "@mui/material";
+import { Container, ImageList, Typography } from "@mui/material";
 import { styled } from "styled-components";
 import ImageCarousel from "../../components/ImageCarousel";
 
@@ -12,10 +12,6 @@ export const MobileImageCarousel = styled("div")(({ theme }) => ({
   borderRadius: 12,
   overflow: "hidden",
   [theme.breakpoints.up("sm")]: { display: "none" },
-}));
-
-export const ImageCarouselModal = styled(Modal)(({ theme }) => ({
-  [theme.breakpoints.down("sm")]: { display: "none" },
 }));
 
 export const StyledImageList = styled(ImageList)(({ theme }) => ({

@@ -35,7 +35,6 @@ import {
   ContactContainer,
   DescriptionContainer,
   DescriptionWrapper,
-  ImageCarouselModal,
   ListingContainer,
   MapContainer,
   MobileImageCarousel,
@@ -47,7 +46,7 @@ import {
 } from "./Listing.styles";
 import Header from "components/Header";
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
-import ImageCarousel from "components/ImageCarousel";
+import PhotoViewer from "components/PhotoViewer/PhotoViewer";
 import Map from "components/Map";
 import { EXTERNAL_URLS } from "../../constants";
 import { AMENITY_LABELS_FR, LEGACY_AMENITY_LABELS, MAIN_APPLIANCE_NAMES_FR } from "./amenitiesFr";
@@ -782,7 +781,7 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       )}
 
       <MobileImageCarousel>
-        <StyledImageCarousel images={images} aspectRatio={1.8} showPreviews />
+        <StyledImageCarousel images={images} aspectRatio={1.8} showPreviews onClick={(i) => setStartIndex(i)} />
       </MobileImageCarousel>
 
       {/* Mobile-only video thumbnail — sits between the image carousel and the spotlight */}
@@ -901,26 +900,13 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         </Container>
       </Modal>
 
-      <ImageCarouselModal
+      {/* Full-screen photos: opened by tapping any photo, on every screen. */}
+      <PhotoViewer
+        images={images}
         open={startIndex !== null}
+        startIndex={startIndex || 0}
         onClose={() => setStartIndex(null)}
-        style={{
-          alignItems: "center",
-          justifyContent: "center",
-          display: "flex",
-        }}
-      >
-        <Container maxWidth="lg">
-          <ImageCarousel
-            images={images}
-            aspectRatio={1.8}
-            showPreviews
-            popup
-            keyboard="always"
-            startIndex={startIndex || 0}
-          />
-        </Container>
-      </ImageCarouselModal>
+      />
 
       <TitleWithMap>
         <TitleContainer>

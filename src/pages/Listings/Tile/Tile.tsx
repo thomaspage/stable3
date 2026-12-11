@@ -1,4 +1,4 @@
-import { Box, Paper, Theme, Typography, useTheme, useMediaQuery } from "@mui/material";
+import { Box, Paper, Typography } from "@mui/material";
 import ImageCarousel from "../../../components/ImageCarousel";
 import {
   AvailabilityBadge,
@@ -56,15 +56,8 @@ const Tile = ({
       ? t("common.availableNow")
       : formatDateWithOrdinal({ date: utcDate, language });
 
-  const theme = useTheme();
-  const showPreviewsForScreen = useMediaQuery(theme.breakpoints.down('md'));
-  const singlePhotoRow = showPreviewsForScreen && images.length === 1;
-
-  // ── Virtual Visit badge — easy-tweak knobs ──
-  // Vertical position from the bottom of the image wrapper (in px). Higher = badge sits higher.
-  // Mobile/tablet (md and below) = above the carousel preview thumbnails.
-  const virtualVisitBottomMobile = 90; // ← adjust me to nudge the badge up/down on small screens
-  const virtualVisitBottomDesktop = 10;
+  // Virtual Visit badge: this far above the photo's bottom edge (px).
+  const virtualVisitBottom = 10;
 
   return (
     <TileContainer $active={active}>
@@ -88,28 +81,15 @@ const Tile = ({
           }}
         >
           <Link to={`/listings/${id}`}>
-            <Paper
-              elevation={3}
-              sx={{
-                borderRadius: 3,
-                overflow: "hidden",
-                // One photo only (thumbnails shown on phones and tablets): the card keeps its
-                // frame and shadow around an empty, see-through row the height of the
-                // thumbnails, so its text lines up with its neighbours'.
-                // (The edge is drawn inside, so the card stays exactly the size of the others.)
-                ...(singlePhotoRow && {
-                  bgcolor: "transparent",
-                  backgroundImage: "none",
-                  boxShadow: (t: Theme) => `${t.shadows[3]}, inset 0 0 0 1px ${t.palette.divider}`,
-                }),
-              }}
-            >
+            <Paper elevation={3} sx={{ borderRadius: 3, overflow: "hidden" }}>
               {images.length ? (
                 <ImageCarousel
                   images={images}
                   onClick={(index) => navigate(`/listings/${id}`)}
-                  // Show previews only on mobile/tablet (md and below)
-                  showPreviews={showPreviewsForScreen}
+                  // No thumbnail row: on touch screens the photo gives a little slide to the
+                  // left and back the first time the card is on screen, to show it swipes.
+                  showPreviews={false}
+                  swipeHint
                   // Arrow keys flip the photos of the card under the mouse (or the
                   // first available unit's card). Rented cards don't take part.
                   keyboard={rented ? undefined : "hover"}
@@ -117,7 +97,6 @@ const Tile = ({
               ) : (
                 <NoPhotography />
               )}
-              {singlePhotoRow && <Box aria-hidden="true" sx={{ height: 70 }} />}
             </Paper>
           </Link>
 
@@ -148,7 +127,7 @@ const Tile = ({
                 position: "absolute",
                 // On screens that show the carousel preview thumbnails (md
                 // and below), the badge sits just above them.
-                bottom: { xs: virtualVisitBottomMobile, md: virtualVisitBottomDesktop },
+                bottom: virtualVisitBottom,
                 right: 10,
                 zIndex: 5,
                 display: "flex",
