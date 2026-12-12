@@ -32,7 +32,9 @@ const NotFound = ({ setMode }: { setMode?: (mode: PaletteMode) => void }) => {
                 variant="contained"
                 color="primary"
                 size="large"
+                disableElevation
                 href="/listings"
+                sx={{ borderRadius: 999, px: 3 }}
               >
                 {t("notFound.viewListings")}
               </Button>
