@@ -55,6 +55,9 @@ const Layout = () => {
         };
         frame = requestAnimationFrame(retry);
       }
+    } else {
+      // Same page, new address (e.g. ?lang=fr tidied away after loading): keep its place.
+      savedScroll.current.set(key, box.scrollTop);
     }
     const onScroll = () => savedScroll.current.set(key, box.scrollTop);
     const userEvents = ["wheel", "touchstart", "keydown", "pointerdown"];
