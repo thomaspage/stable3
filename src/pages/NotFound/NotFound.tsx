@@ -27,7 +27,7 @@ const NotFound = ({ setMode }: { setMode?: (mode: PaletteMode) => void }) => {
               {t("notFound.body1")} <p>{t("notFound.body2")}</p>
             </NotFoundBody>
 
-            <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap" }}>
+            <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
               <Button
                 variant="contained"
                 color="primary"

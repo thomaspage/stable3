@@ -3,6 +3,7 @@ import CheckCircleOutline from "@mui/icons-material/CheckCircleOutline";
 import { useTranslation } from "react-i18next";
 import GetNotifiedButton from "../../components/GetNotified";
 import SpamWarning from "../../components/SpamWarning";
+import { POPUP_BUTTON_SX, POPUP_PAPER_SX, POPUP_TITLE_SX } from "../../components/popupStyles";
 
 /**
  * "Thank you!" window shown after a visit request is sent (Book a Visit page). Also shown on
@@ -27,11 +28,11 @@ const VisitSentDialog = ({
       maxWidth="xs"
       fullWidth
       aria-labelledby="visit-sent-title"
-      PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
+      PaperProps={{ sx: POPUP_PAPER_SX }}
     >
       <DialogContent sx={{ textAlign: "center", px: { xs: 3, sm: 4 }, pt: 4, pb: 4 }}>
         <CheckCircleOutline sx={{ fontSize: 56, color: "primary.main", display: "block", mx: "auto", mb: 1.5 }} />
-        <Typography id="visit-sent-title" variant="h5" component="h2" fontWeight={700}>
+        <Typography id="visit-sent-title" variant="h5" component="h2" sx={POPUP_TITLE_SX}>
           {t("visitSent.title")}
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5 }}>
@@ -46,7 +47,8 @@ const VisitSentDialog = ({
           <GetNotifiedButton
             source="booking-confirmation"
             variant="outlined"
-            sx={{ mt: 1.5, borderRadius: 999, px: 2.5 }}
+            size="large"
+            sx={{ ...POPUP_BUTTON_SX, mt: 1.5 }}
           />
         </Box>
 
@@ -55,7 +57,7 @@ const VisitSentDialog = ({
           size="large"
           disableElevation
           onClick={onBack}
-          sx={{ mt: 3, textTransform: "uppercase", minWidth: 180 }}
+          sx={{ ...POPUP_BUTTON_SX, mt: 3 }}
         >
           {t("visitSent.back")}
         </Button>

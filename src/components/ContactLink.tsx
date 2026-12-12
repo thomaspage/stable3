@@ -9,15 +9,16 @@ import { track } from "../analytics";
  * the "no units" cards, the "no units match" card, the 404 page and the filters panels. Opens
  * an email to STABL3; counted as "Contact Us Clicked" with where it was clicked.
  */
-const ContactLink = ({ source, sx }: { source: string; sx?: SxProps<Theme> }) => {
+const ContactLink = ({ source, size, sx }: { source: string; size?: "medium" | "large"; sx?: SxProps<Theme> }) => {
   const { t } = useTranslation();
   return (
     <Button
       variant="text"
+      size={size}
       startIcon={<MailOutline />}
       href={EXTERNAL_URLS.EMAIL}
       onClick={() => track("Contact Us Clicked", { source })}
-      sx={[{ fontWeight: 700, textTransform: "none" }, ...(Array.isArray(sx) ? sx : sx ? [sx] : [])]}
+      sx={[{ fontWeight: 700, textTransform: "none", borderRadius: 999, px: 2 }, ...(Array.isArray(sx) ? sx : sx ? [sx] : [])]}
     >
       {t("listing.contactUs")}
     </Button>

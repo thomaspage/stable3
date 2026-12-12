@@ -2,6 +2,7 @@ import { alpha, Box, Grow, Paper, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import GetNotifiedButton from "../../components/GetNotified";
 import ContactLink from "../../components/ContactLink";
+import { POPUP_BUTTON_SX, POPUP_TITLE_SX } from "../../components/popupStyles";
 
 /**
  * Floating "Sorry, no units are currently available" card (always shown, not dismissible) on
@@ -31,17 +32,17 @@ const NoUnitsCard = () => {
           boxShadow: "0 18px 50px rgba(0,0,0,0.35)",
         }}
       >
-        <Typography variant="h5" fontWeight={700}>
+        <Typography variant="h5" component="h2" sx={POPUP_TITLE_SX}>
           {t("noUnits.title")}
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
           {t("noUnits.body")}
         </Typography>
         <Box sx={{ mt: 2.5, display: "flex", gap: 1.5, justifyContent: "center", alignItems: "center", flexWrap: "wrap" }}>
-          <GetNotifiedButton source="no-units-card" variant="contained" sx={{ borderRadius: 999, px: 3 }} />
+          <GetNotifiedButton source="no-units-card" variant="contained" size="large" disableElevation sx={POPUP_BUTTON_SX} />
           {/* Contact us: a quiet text link with the mail icon (same as on a unit's page), on the
               same line as the alert, which stays the main, filled action. */}
-          <ContactLink source="no units card" />
+          <ContactLink source="no units card" size="large" />
         </Box>
       </Paper>
     </Grow>

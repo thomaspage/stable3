@@ -20,6 +20,7 @@ import { EXTERNAL_URLS } from "../../constants";
 import { track } from "../../analytics";
 import { unitTitle } from "../../utils";
 import SpamWarning from "../SpamWarning";
+import { POPUP_BUTTON_SX, POPUP_PAPER_SX, POPUP_TITLE_BESIDE_BUTTONS_SX, POPUP_TITLE_SX } from "../popupStyles";
 import { useTranslation } from "react-i18next";
 
 /** What the share window starts on: from the email's links (?share=email, ?share=messenger…). */
@@ -309,7 +310,7 @@ const ShareButton = ({
         // Wider for the computer list (6 options) so they fit on one row.
         maxWidth={view === "targets" && targets.length > 5 ? "sm" : "xs"}
         fullWidth
-        PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
+        PaperProps={{ sx: POPUP_PAPER_SX }}
       >
         <IconButton aria-label={tr("common.close")} onClick={() => setOpen(false)} sx={{ position: "absolute", top: 8, right: 8 }}>
           <Close />
@@ -322,7 +323,7 @@ const ShareButton = ({
 
         {view === "targets" && (
           <>
-            <DialogTitle sx={{ textAlign: "center", fontSize: "1.75rem", fontWeight: 700, pt: 3.5, pb: 0.5 }}>
+            <DialogTitle sx={{ pt: 3.5, pb: 0.5, ...POPUP_TITLE_BESIDE_BUTTONS_SX }}>
               {tr("share.title")}
             </DialogTitle>
             <DialogContent sx={{ textAlign: "center", pb: 3 }}>
@@ -403,7 +404,7 @@ const ShareButton = ({
 
         {view === "email" && (
           <>
-            <DialogTitle sx={{ textAlign: "center", fontSize: "1.5rem", fontWeight: 700, pt: 3.5, pb: 0.5 }}>
+            <DialogTitle sx={{ pt: 3.5, pb: 0.5, ...POPUP_TITLE_BESIDE_BUTTONS_SX }}>
               {tr("share.emailTitle")}
             </DialogTitle>
             <DialogContent sx={{ pb: 3 }}>
@@ -459,9 +460,10 @@ const ShareButton = ({
                   type="submit"
                   variant="contained"
                   size="large"
+                  disableElevation
                   disabled={sending}
                   startIcon={sending ? <CircularProgress size={18} color="inherit" /> : <Send />}
-                  sx={{ borderRadius: 999, alignSelf: "center", px: 4 }}
+                  sx={{ ...POPUP_BUTTON_SX, alignSelf: "center" }}
                 >
                   {tr("share.send")}
                 </Button>
@@ -475,7 +477,7 @@ const ShareButton = ({
 
         {view === "qr" && (
           <>
-            <DialogTitle sx={{ textAlign: "center", fontSize: "1.5rem", fontWeight: 700, pt: 3.5, pb: 0.5 }}>
+            <DialogTitle sx={{ pt: 3.5, pb: 0.5, ...POPUP_TITLE_BESIDE_BUTTONS_SX }}>
               {tr("share.qrTitle")}
             </DialogTitle>
             <DialogContent sx={{ textAlign: "center", pb: 3 }}>
@@ -492,18 +494,18 @@ const ShareButton = ({
         {view === "sent" && (
           <DialogContent sx={{ textAlign: "center", pt: 5, pb: 4 }}>
             <CheckCircleOutline color="primary" sx={{ fontSize: 56 }} />
-            <Typography variant="h5" fontWeight={700} sx={{ mt: 1 }}>
+            <Typography variant="h5" component="h2" sx={{ ...POPUP_TITLE_SX, mt: 1 }}>
               {tr("share.sentTitle")}
             </Typography>
             <Typography color="text.secondary" sx={{ mt: 1 }}>
               {tr("share.sentBefore")}<strong>{toEmail.trim()}</strong>{tr("share.sentAfter")}
             </Typography>
             <SpamWarning>{tr("spam.share")}</SpamWarning>
-            <Box sx={{ display: "flex", gap: 1, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
+            <Box sx={{ display: "flex", gap: 1.5, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
               <Button
                 variant="outlined"
-                // Slightly narrower sides: « Envoyer à quelqu'un d'autre » fits small phones (320 px).
-                sx={{ borderRadius: 999, px: 1.5 }}
+                size="large"
+                sx={POPUP_BUTTON_SX}
                 onClick={() => {
                   setToEmail("");
                   setNote("");
@@ -513,7 +515,7 @@ const ShareButton = ({
               >
                 {tr("share.sendAnother")}
               </Button>
-              <Button variant="contained" sx={{ borderRadius: 999, px: 4 }} onClick={() => setOpen(false)}>
+              <Button variant="contained" size="large" disableElevation sx={POPUP_BUTTON_SX} onClick={() => setOpen(false)}>
                 {tr("common.done")}
               </Button>
             </Box>

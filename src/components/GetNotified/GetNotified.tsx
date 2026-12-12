@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { EXTERNAL_URLS } from "../../constants";
 import { track } from "../../analytics";
 import SpamWarning from "../SpamWarning";
+import { POPUP_BUTTON_SX, POPUP_PAPER_SX, POPUP_TITLE_BESIDE_BUTTONS_SX, POPUP_TITLE_SX } from "../popupStyles";
 
 // The consent sentence ("I agree to receive emails…") is notify.consent in src/locale/*.json.
 // Keep the English one in sync with CONSENT_TEXT in backend/get-notified/Code.gs (CASL record).
@@ -143,7 +144,7 @@ const GetNotifiedButton = ({
         onClose={() => setOpen(false)}
         maxWidth="xs"
         fullWidth
-        PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main" } }}
+        PaperProps={{ sx: POPUP_PAPER_SX }}
         slotProps={{ backdrop: { sx: { backgroundColor: "rgba(0, 0, 0, 0.75)" } } }}
       >
         <IconButton
@@ -157,7 +158,7 @@ const GetNotifiedButton = ({
         {status === "success" ? (
           <DialogContent sx={{ textAlign: "center", pt: 5, pb: 4 }}>
             <CheckCircleOutline color="primary" sx={{ fontSize: 56 }} />
-            <Typography variant="h5" fontWeight={700} sx={{ mt: 1 }}>
+            <Typography variant="h5" component="h2" sx={{ ...POPUP_TITLE_SX, mt: 1 }}>
               {t("notify.successTitle")}
             </Typography>
             <Typography color="text.secondary" sx={{ mt: 1 }}>
@@ -166,7 +167,9 @@ const GetNotifiedButton = ({
             <SpamWarning>{t("spam.welcome")}</SpamWarning>
             <Button
               variant="contained"
-              sx={{ mt: 3, borderRadius: 999, px: 4 }}
+              size="large"
+              disableElevation
+              sx={{ ...POPUP_BUTTON_SX, mt: 3 }}
               onClick={() => setOpen(false)}
             >
               {t("common.done")}
@@ -174,7 +177,7 @@ const GetNotifiedButton = ({
           </DialogContent>
         ) : (
           <>
-            <DialogTitle sx={{ textAlign: "center", fontSize: "1.5rem", fontWeight: 700, pt: 4, pb: 0.5 }}>
+            <DialogTitle sx={{ pt: 4, pb: 0.5, ...POPUP_TITLE_BESIDE_BUTTONS_SX }}>
               {t("notify.title")}
             </DialogTitle>
             <DialogContent>
@@ -239,9 +242,10 @@ const GetNotifiedButton = ({
                     type="submit"
                     variant="contained"
                     size="large"
+                    disableElevation
                     disabled={status === "submitting"}
                     startIcon={status === "submitting" ? <CircularProgress size={18} color="inherit" /> : <NotificationsActive />}
-                    sx={{ borderRadius: 999, px: 4 }}
+                    sx={POPUP_BUTTON_SX}
                   >
                     {t("notify.submit")}
                   </Button>

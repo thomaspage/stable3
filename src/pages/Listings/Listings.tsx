@@ -42,6 +42,7 @@ import Filters from "./Filters";
 import { FilterOptions, FilterTypes } from "./Filters/Fitlers.types";
 import { Tune } from "@mui/icons-material";
 import ContactLink from "../../components/ContactLink";
+import { POPUP_TITLE_SX } from "../../components/popupStyles";
 import Header from "components/Header";
 import { useLocation, useNavigate } from "react-router-dom";
 import { formatDateWithOrdinal, photoUrl, unitTitle } from "../../utils";
@@ -739,9 +740,9 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         PaperProps={{ sx: { borderRadius: 3, borderTop: "6px solid", borderColor: "primary.main", mx: { xs: 1, sm: 4 }, width: { xs: "calc(100% - 16px)", sm: "calc(100% - 64px)" } } }}
         slotProps={{ backdrop: { sx: { backgroundColor: "rgba(0, 0, 0, 0.75)" } } }}
       >
-        <DialogTitle sx={{ pb: 0.5, textAlign: "center", fontSize: "1.75rem", fontWeight: 700 }}>
+        <DialogTitle sx={{ ...POPUP_TITLE_SX, pb: 0.5 }}>
           {t("listings.pickTitle")}
-          <Typography variant="h6" component="p" color="text.secondary" sx={{ mt: 0.5, fontWeight: 300, textAlign: "center" }}>
+          <Typography variant="body1" component="p" color="text.secondary" sx={{ mt: 1, textAlign: "center" }}>
             {t("listings.pickSub")}
           </Typography>
         </DialogTitle>
