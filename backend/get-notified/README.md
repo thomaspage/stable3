@@ -89,7 +89,7 @@ set, the Get Notified form opens a pre-filled email to STABL3 instead.
 ## Testing
 
 - **Preview the emails without sending anything:** with `npm start` running, open
-  http://localhost:3000/loading-devices.html?source=emails (also linked from /test).
+  http://localhost:3000/preview.html?source=emails (also linked from /test).
   It shows the alert, shared and welcome emails in phone, tablet and computer
   frames, light or dark, with the subject and preview line, built from your
   local `Code.gs` each time you reload. Add `&listing=<listingId>` for a specific

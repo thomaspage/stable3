@@ -18,7 +18,9 @@ export const Popup = ({ children, lngLat, map, maxWidth = "420px" }: PopupProps)
     if (!popupRef.current) return;
 
     // No close button (×): a tap anywhere on the map closes the pop-up, on every screen.
-    const popup = new mapboxgl.Popup({ maxWidth, anchor: "bottom", closeButton: false })
+    // focusAfterOpen off: the map library would otherwise put the focus on the title link,
+    // drawing a big square outline around it on a simple click.
+    const popup = new mapboxgl.Popup({ maxWidth, anchor: "bottom", closeButton: false, focusAfterOpen: false })
       .setLngLat(lngLat)
       .setOffset([0, -GAP_ABOVE_MARKER])
       .setDOMContent(popupRef.current)

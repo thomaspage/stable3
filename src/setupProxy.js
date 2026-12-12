@@ -2,7 +2,7 @@
  * DEV SERVER ONLY (npm start). Create React App runs this file inside the local dev server;
  * it is never part of the website's build, so nothing here goes online.
  *
- * Email previews for /loading-devices.html → Emails, built from backend/get-notified/Code.gs
+ * Email previews for /preview.html → Emails, built from backend/get-notified/Code.gs
  * on every request (edit Code.gs, refresh, see the change; nothing is sent):
  *   /__emails/list.json?listing=<id>              subjects, senders and plain text of each email
  *   /__emails/<key>.html?theme=dark&listing=<id>  one email (key: alert, shared, welcome, …;

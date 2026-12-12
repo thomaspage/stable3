@@ -1,7 +1,7 @@
 /**
  * Builds the Get Notified emails from Code.gs on this computer, without sending anything.
  * Used by `npm run preview:emails` (writes files) and by the dev server's email previews
- * (src/setupProxy.js, shown in /loading-devices.html → Emails). Code.gs is read fresh on
+ * (src/setupProxy.js, shown in /preview.html → Emails). Code.gs is read fresh on
  * every call, so an edit shows up on the next refresh.
  */
 const fs = require('fs');
@@ -37,9 +37,12 @@ const SAMPLE_LISTING = {
   imagesCollection: { items: [] },
 };
 
+// The same fields as Code.gs's LISTING_QUERY, so the previews show what the real emails do
+// (the French short description, the first photo that exists).
 const LISTING_FIELDS =
-  'sys { id } title price bedrooms bathrooms squareFootage city rented availableDate shortKeyDescription ' +
-  'imagesCollection(limit: 1) { items { url } }';
+  'sys { id } title: title(locale: "en") price bedrooms bathrooms squareFootage city rented availableDate ' +
+  'shortKeyDescription(locale: "en") shortKeyDescriptionFr: shortKeyDescription(locale: "fr") ' +
+  'location { lat lon } imagesCollection(limit: 10) { items { url } }';
 
 /** A listing from Contentful (the given one, or the newest), or a sample if that fails. */
 async function loadListing(listingId) {

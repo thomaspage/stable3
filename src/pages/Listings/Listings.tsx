@@ -258,7 +258,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     });
   }, [data, filterOptions.bedrooms.length]);
 
-  // Screen-size preview (/loading-devices.html): its page picker lists the units from here, and
+  // Screen-size preview (/preview.html): its page picker lists the units from here, and
   // ?preview=no-match applies a price nothing matches (under $500) once the page has loaded, so
   // the "No units match" card shows (the filter options above still come from all units).
   const noMatchPreview = useRef(new URLSearchParams(window.location.search).get("preview") === "no-match");

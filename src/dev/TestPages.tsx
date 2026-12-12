@@ -192,7 +192,7 @@ const TestPages = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         <Box sx={{ py: 1, borderTop: 1, borderColor: "divider" }}>
           <Button
             variant="contained"
-            href="/loading-devices.html?source=site&device=all&mirror=on&theme=light"
+            href="/preview.html"
             sx={{ mb: 1 }}
           >
             Open the preview

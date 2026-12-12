@@ -7,7 +7,7 @@
  *   npm run preview:emails -- <listingId>  uses a specific listing
  *   npm run preview:emails -- --no-open    just writes the files
  *
- * Easier while `npm start` is running: /loading-devices.html → Emails shows the same emails
+ * Easier while `npm start` is running: /preview.html → Emails shows the same emails
  * in phone, tablet and computer frames, light or dark (see src/setupProxy.js).
  *
  * Reads the Contentful keys from .env.local (same ones the website uses).

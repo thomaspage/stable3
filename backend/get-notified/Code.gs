@@ -203,7 +203,7 @@ var I18N_ = {
     welcomeIntroText: 'Merci de votre inscription! On vous écrit dès qu\'un logement STABL3 se libère.',
     browseListings: 'Voir nos annonces',
     tipTitle: '🔔 Ne manquez pas une alerte 🔔',
-    tip: '⚠️ Malheureusement, nos courriels risquent d\'arriver dans vos **courriels indésirables**.\nSi c\'est le cas de celui-ci, marquez-le comme **« Sécuritaire »** et répondez **« allo »**\npour que nos alertes arrivent dans votre boîte de réception.',
+    tip: '⚠️ Malheureusement, nos courriels risquent d\'arriver dans vos **courriels indésirables**.\nSi c\'est le cas, marquez-les comme **« Sécuritaire »** et répondez-y un **« allo »**\npour que les alertes arrivent dans votre boîte de réception.',
     shareSubject: '{name} vous suggère un logement : {title}',
     shareHeading: '{name} a pensé que ce logement pourrait vous plaire!',
     notQuite: 'Pas tout à fait ce que vous cherchez?',
@@ -676,13 +676,13 @@ function sendVisitOwnerEmail_(visit, opts) {
   var who = visit.name || visit.email;
   var url = c.siteUrl + '/listings/' + visit.listingId;
   var moveIn = shortMoveIn_(visit);
-  // The applicant used the French website: a reminder to answer in French.
-  var frNote = lang_(visit.language) === 'fr' ? ' They used the French website, so reply in French.' : '';
+  // First row: the language they used on the website (the language to reply in).
+  var fields = { 'Browsing Language': lang_(visit.language) === 'fr' ? 'Français' : 'English' };
+  Object.keys(visit.fields || {}).forEach(function (k) { fields[k] = visit.fields[k]; });
   var rows =
     headerRow_('New visit request', esc_(who) + (visit.name ? ' (' + esc_(visit.email) + ')' : '') +
-      ' would like to visit ' + esc_(visit.listingTitle) + '.' +
-      (frNote ? '<br><strong style="color:#222">🇫🇷' + esc_(frNote) + '</strong>' : '')) +
-    '<tr><td style="padding:22px 20px 0;font-family:' + FONT_ + '">' + visitTable_(visit.fields) + '</td></tr>' +
+      ' would like to visit ' + esc_(visit.listingTitle) + '.') +
+    '<tr><td style="padding:22px 20px 0;font-family:' + FONT_ + '">' + visitTable_(fields) + '</td></tr>' +
     sectionRow_('Reply to set up the visit', 'Replying to this email writes straight to ' + who + '.',
       button_(url, 'View the unit', true));
   // No link to the sheet: Gmail turns any Google Drive link into an attachment card.
@@ -696,7 +696,7 @@ function sendVisitOwnerEmail_(visit, opts) {
       visit.listingTitle + (moveIn ? ' - ' + moveIn : ''),
     htmlBody: layout_(rows, footer),
     body: 'New visit request from ' + who + (visit.name ? ' (' + visit.email + ')' : '') + ' for ' + visit.listingTitle +
-      '.' + frNote + '\n\n' + visitDetailsText_(visit.fields) + '\n\nReply to this email to answer ' + who + ' directly.\n' + url,
+      '.\n\n' + visitDetailsText_(fields) + '\n\nReply to this email to answer ' + who + ' directly.\n' + url,
     name: (visit.name ? visit.name + ' via ' : '') + c.senderName,
     replyTo: visit.email,
   }, 'visit', opts);
@@ -1560,13 +1560,17 @@ function unitParts_(listing, lang) {
   // First photo that exists: a link to an unpublished photo comes back empty (null).
   var img = ((listing.imagesCollection && listing.imagesCollection.items) || []).filter(Boolean)[0];
   var imgUrl = img && img.url ? (img.url.indexOf('//') === 0 ? 'https:' + img.url : img.url) + '?w=1200&fm=jpg&q=80' : '';
+  // The same details, in the same order, as the website's listing cards: bedrooms ·
+  // bathrooms · size · price (in bold), then the unit's short description (in italics).
   var facts = [
     listing.bedrooms ? listing.bedrooms + ' ' + tx_(lang, 'bed') : '',
     listing.bathrooms ? listing.bathrooms + ' ' + tx_(lang, 'bath') : '',
     listing.squareFootage ? listing.squareFootage + ' ' + tx_(lang, 'sqft') : '',
-    listing.city || '',
   ].filter(Boolean).join(' · ');
   var price = listing.price ? formatPrice_(listing.price, lang) + tx_(lang, 'perMonth') : '';
+  var factsHtml = [esc_(facts), price ? '<strong style="color:#222">' + esc_(price) + '</strong>' : '']
+    .filter(Boolean).join(' · ');
+  var factsText = [facts, price].filter(Boolean).join(' · ');
   var when = availability_(listing.availableDate, lang);
   var title = unitTitle_(listing.title, lang) || tx_(lang, 'unitFallback');
   var map = staticMap_(listing);
@@ -1593,24 +1597,24 @@ function unitParts_(listing, lang) {
         '</td></tr>'
       : '') +
     // Details + main buttons
-    // Availability, title, description, facts, price: evenly spaced (8 px between lines).
+    // Availability, title, then like the website's cards: the facts with the price, and the
+    // short description. Evenly spaced (8 px between lines), 18 px above the buttons.
     '<tr><td align="center" style="padding:20px 16px 20px;font-family:' + FONT_ + ';font-size:15px;line-height:1.4;color:#333">' +
     '<p style="margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:bold;color:' + BRAND_COLOR_ + '">' +
     esc_(availabilityLine) + '</p>' +
     '<h2 style="margin:0 0 8px;font-size:20px;line-height:1.3;color:#222">' + esc_(title) + '</h2>' +
+    (factsHtml ? '<p style="margin:0 0 8px;color:#555">' + factsHtml + '</p>' : '') +
     (description
-      ? '<p style="margin:0 0 8px;color:#555">' + esc_(description) + '</p>'
+      ? '<p style="margin:0 0 8px;color:#555;font-style:italic">' + esc_(description) + '</p>'
       : '') +
-    (facts ? '<p style="margin:0 0 8px;color:#555">' + esc_(facts) + '</p>' : '') +
-    (price ? '<p style="margin:0 0 18px;color:#222;font-weight:bold">' + esc_(price) + '</p>' : '') +
+    '<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>' +
     button_(url + q, tx_(lang, 'viewDetails')) + button_(url + '/book' + q, tx_(lang, 'bookButton'), true) +
     '</td></tr>' +
     '</table>' +
     '</td></tr>' +
     shareRow_(url, lang);
 
-  var text = [title]
-    .concat([availabilityLine, description, facts, price].filter(Boolean))
+  var text = [availabilityLine, title, factsText, description].filter(Boolean)
     .concat(['', tx_(lang, 'viewDetailsText', { url: url + q }), tx_(lang, 'bookText', { url: url + '/book' + q }), '',
       tx_(lang, 'shareText', { url: url + '?share=open' + (q ? '&lang=fr' : '') })])
     .join('\n');
