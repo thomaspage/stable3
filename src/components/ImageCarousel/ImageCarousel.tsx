@@ -142,7 +142,7 @@ const ImageCarousel = ({
       } as React.CSSProperties)
     : undefined;
 
-  // swipeHint (the parent picks which carousels, e.g. the first two cards): once the carousel
+  // swipeHint (the parent picks which carousels: the cards of available units): once the carousel
   // is mostly on screen, the photo slides a little to the left (the edge of the next photo
   // shows) and back, on every screen. Not with reduced motion.
   useEffect(() => {

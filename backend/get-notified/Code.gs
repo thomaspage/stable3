@@ -123,6 +123,7 @@ var TOKEN_RE = /^[0-9a-f-]{36}$/i;
 var I18N_ = {
   en: {
     bed: 'bed', bath: 'bath', sqft: 'sqft', perMonth: ' / month',
+    bedroom: 'bedroom', bedrooms: 'bedrooms', bathroom: 'bathroom', bathrooms: 'bathrooms',
     readyNow: 'Move-in Ready', forDate: 'For {date}', plainReady: 'ready now',
     plainSubject: 'New unit available: {title} ({when})',
     bookAVisit: 'Book a visit', bookButton: 'Book a visit',
@@ -178,6 +179,7 @@ var I18N_ = {
   },
   fr: {
     bed: 'ch.', bath: 's. de bain', sqft: 'pi²', perMonth: ' / mois',
+    bedroom: 'chambre', bedrooms: 'chambres', bathroom: 'salle de bain', bathrooms: 'salles de bain',
     readyNow: 'Libre maintenant', forDate: 'Pour le {date}', plainReady: 'libre maintenant',
     plainSubject: 'Nouveau logement disponible : {title} ({when})',
     bookAVisit: 'Réservez une visite', bookButton: 'Réserver une visite',
@@ -249,6 +251,16 @@ function unitTitle_(title, lang) {
 }
 
 /** Text in a language, with {placeholders} filled in. */
+/**
+ * "chambre" or "chambres", "bathroom" or "bathrooms" for a count. French keeps the singular
+ * under 2 (1,5 salle de bain); English only for exactly 1.
+ */
+function rooms_(lang, count, key) {
+  var n = Number(count);
+  var one = lang_(lang) === 'fr' ? n < 2 : n === 1;
+  return tx_(lang, one ? key : key + 's');
+}
+
 function tx_(lang, key, vars) {
   var s = (I18N_[lang_(lang)] || I18N_.en)[key];
   if (s == null) s = I18N_.en[key] || key;
@@ -1560,17 +1572,18 @@ function unitParts_(listing, lang) {
   // First photo that exists: a link to an unpublished photo comes back empty (null).
   var img = ((listing.imagesCollection && listing.imagesCollection.items) || []).filter(Boolean)[0];
   var imgUrl = img && img.url ? (img.url.indexOf('//') === 0 ? 'https:' + img.url : img.url) + '?w=1200&fm=jpg&q=80' : '';
-  // The same details, in the same order, as the website's listing cards: bedrooms ·
-  // bathrooms · size · price (in bold), then the unit's short description (in italics).
-  var facts = [
-    listing.bedrooms ? listing.bedrooms + ' ' + tx_(lang, 'bed') : '',
-    listing.bathrooms ? listing.bathrooms + ' ' + tx_(lang, 'bath') : '',
+  // The website cards' details, in the same order, written out in full:
+  // "1 chambre · 1 salle de bain · 1100 pi²", then the price on its own line (in bold), then
+  // the unit's short description.
+  var factList = [
+    listing.bedrooms ? listing.bedrooms + ' ' + rooms_(lang, listing.bedrooms, 'bedroom') : '',
+    listing.bathrooms ? listing.bathrooms + ' ' + rooms_(lang, listing.bathrooms, 'bathroom') : '',
     listing.squareFootage ? listing.squareFootage + ' ' + tx_(lang, 'sqft') : '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean);
+  var facts = factList.join(' · ');
+  // On a phone the line can take two lines: it breaks between the details, never inside one.
+  var factsHtml = factList.map(function (f) { return '<span style="white-space:nowrap">' + esc_(f) + '</span>'; }).join(' · ');
   var price = listing.price ? formatPrice_(listing.price, lang) + tx_(lang, 'perMonth') : '';
-  var factsHtml = [esc_(facts), price ? '<strong style="color:#222">' + esc_(price) + '</strong>' : '']
-    .filter(Boolean).join(' · ');
-  var factsText = [facts, price].filter(Boolean).join(' · ');
   var when = availability_(listing.availableDate, lang);
   var title = unitTitle_(listing.title, lang) || tx_(lang, 'unitFallback');
   var map = staticMap_(listing);
@@ -1597,15 +1610,17 @@ function unitParts_(listing, lang) {
         '</td></tr>'
       : '') +
     // Details + main buttons
-    // Availability, title, then like the website's cards: the facts with the price, and the
-    // short description. Evenly spaced (8 px between lines), 18 px above the buttons.
-    '<tr><td align="center" style="padding:20px 16px 20px;font-family:' + FONT_ + ';font-size:15px;line-height:1.4;color:#333">' +
+    // Availability, title, then like the website's cards: the facts, the price (bold) and the
+    // short description, all three in the same 17 px text. Evenly spaced (8 px between
+    // lines), 18 px above the buttons.
+    '<tr><td align="center" style="padding:20px 16px 20px;font-family:' + FONT_ + ';font-size:17px;line-height:1.4;color:#333">' +
     '<p style="margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:bold;color:' + BRAND_COLOR_ + '">' +
     esc_(availabilityLine) + '</p>' +
     '<h2 style="margin:0 0 8px;font-size:20px;line-height:1.3;color:#222">' + esc_(title) + '</h2>' +
-    (factsHtml ? '<p style="margin:0 0 8px;color:#555">' + factsHtml + '</p>' : '') +
+    (facts ? '<p style="margin:0 0 8px;font-size:17px;color:#333">' + factsHtml + '</p>' : '') +
+    (price ? '<p style="margin:0 0 8px;font-size:17px;color:#333"><strong>' + esc_(price) + '</strong></p>' : '') +
     (description
-      ? '<p style="margin:0 0 8px;color:#555;font-style:italic">' + esc_(description) + '</p>'
+      ? '<p style="margin:0 0 8px;font-size:17px;color:#333">' + esc_(description) + '</p>'
       : '') +
     '<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>' +
     button_(url + q, tx_(lang, 'viewDetails')) + button_(url + '/book' + q, tx_(lang, 'bookButton'), true) +
@@ -1614,7 +1629,7 @@ function unitParts_(listing, lang) {
     '</td></tr>' +
     shareRow_(url, lang);
 
-  var text = [availabilityLine, title, factsText, description].filter(Boolean)
+  var text = [availabilityLine, title, facts, price, description].filter(Boolean)
     .concat(['', tx_(lang, 'viewDetailsText', { url: url + q }), tx_(lang, 'bookText', { url: url + '/book' + q }), '',
       tx_(lang, 'shareText', { url: url + '?share=open' + (q ? '&lang=fr' : '') })])
     .join('\n');

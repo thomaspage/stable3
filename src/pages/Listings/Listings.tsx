@@ -643,11 +643,12 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                     <Grid container columnSpacing={2} rowSpacing={1.5} columns={wideColumns || 12}>
                       {(() => {
                         const ordered = tileListings.slice().reverse();
-                        // The swipe hint: the first two cards that have more than one photo.
+                        // The swipe hint (the first photo slides a little to show there are
+                        // more): every available unit with more than one photo, none of the
+                        // rented ones.
                         const hinted = new Set(
                           ordered
-                            .filter((l: any) => l.imagesCollection.items.filter((x: any) => x).length > 1)
-                            .slice(0, 2)
+                            .filter((l: any) => !l.rented && l.imagesCollection.items.filter((x: any) => x).length > 1)
                             .map((l: any) => l.sys.id)
                         );
                         return ordered.map((listing: any) => {
