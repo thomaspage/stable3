@@ -115,6 +115,7 @@
             <option value="unit">Unit page</option>
             <option value="book">Book a visit</option>
             <option value="bookErrors" data-dev>Book a visit: missed sections in red</option>
+            <option value="gone">Unit no longer available (old email link)</option>
             <option value="404">404 page (link that doesn't exist)</option>
           </select>
         </label>
@@ -178,6 +179,9 @@
           case "unit": return "/listings/" + u + "?" + q;
           case "book": return "/listings/" + u + "/book?" + q;
           case "bookErrors": return "/listings/" + u + "/book?preview=errors&" + q;
+          // A unit link that no longer works, like an old email's: the listings page with
+          // "Sorry, this unit is no longer available" (works online too).
+          case "gone": return "/listings/old-email-unit?" + q;
           case "404": return "/page-qui-nexiste-pas?" + q;
           default: return "/listings?" + q; // list, and "none" (every unit shown as rented)
         }
