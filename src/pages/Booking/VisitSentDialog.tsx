@@ -7,8 +7,9 @@ import { POPUP_BUTTON_SX, POPUP_PAPER_SX, POPUP_TITLE_SX } from "../../component
 
 /**
  * "Thank you!" window shown after a visit request is sent (Book a Visit page). Also shown on
- * its own by the local /test page. Same spacing everywhere: 24 px between the blocks (text,
- * separator, each button).
+ * its own by the local /test page. The main action (Back to listing) right after the message;
+ * below the line, the optional "other units" alert. Same spacing everywhere: 24 px between the
+ * blocks (text, button, separator).
  */
 const VisitSentDialog = ({
   open,
@@ -40,6 +41,16 @@ const VisitSentDialog = ({
         </Typography>
         <SpamWarning>{t("spam.visit")}</SpamWarning>
 
+        <Button
+          variant="contained"
+          size="large"
+          disableElevation
+          onClick={onBack}
+          sx={{ ...POPUP_BUTTON_SX, mt: 3 }}
+        >
+          {t("visitSent.back")}
+        </Button>
+
         <Box sx={{ mt: 3, pt: 3, borderTop: 1, borderColor: "divider" }}>
           <Typography variant="body2" color="text.secondary">
             {t("visitSent.otherUnits")}
@@ -51,16 +62,6 @@ const VisitSentDialog = ({
             sx={{ ...POPUP_BUTTON_SX, mt: 1.5 }}
           />
         </Box>
-
-        <Button
-          variant="contained"
-          size="large"
-          disableElevation
-          onClick={onBack}
-          sx={{ ...POPUP_BUTTON_SX, mt: 3 }}
-        >
-          {t("visitSent.back")}
-        </Button>
       </DialogContent>
     </Dialog>
   );
