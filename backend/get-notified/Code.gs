@@ -123,6 +123,7 @@ var TOKEN_RE = /^[0-9a-f-]{36}$/i;
 var I18N_ = {
   en: {
     bed: 'bed', bath: 'bath', sqft: 'sqft', perMonth: ' / month',
+    bathShort: 'bath', roomsSep: '/', // the subject line: "1 bed/1 bath"
     bedroom: 'bedroom', bedrooms: 'bedrooms', bathroom: 'bathroom', bathrooms: 'bathrooms',
     readyNow: 'Move-in Ready', forDate: 'For {date}', plainReady: 'ready now',
     plainSubject: 'New unit available: {title} ({when})',
@@ -179,6 +180,7 @@ var I18N_ = {
   },
   fr: {
     bed: 'ch.', bath: 's. de bain', sqft: 'pi²', perMonth: ' / mois',
+    bathShort: 'sdb', roomsSep: ' / ', // the subject line: "1 ch. / 1 sdb"
     bedroom: 'chambre', bedrooms: 'chambres', bathroom: 'salle de bain', bathrooms: 'salles de bain',
     readyNow: 'Libre maintenant', forDate: 'Pour le {date}', plainReady: 'libre maintenant',
     plainSubject: 'Nouveau logement disponible : {title} ({when})',
@@ -1447,11 +1449,11 @@ function sendListingEmail_(sub, listing, opts) {
   var c = cfg_();
   var lang = lang_(opts.lang || sub['Language']); // the subscriber's language
   var u = unitParts_(listing, lang);
-  // "1 bed/1 bath · $1,100 · Gatineau"  /  "1 ch./1 sdb · 1 100 $ · Gatineau"
+  // "1 bed/1 bath · $1,100 · Gatineau"  /  "1 ch. / 1 sdb · 1 100 $ · Gatineau"
   var rooms = [
     listing.bedrooms ? listing.bedrooms + ' ' + tx_(lang, 'bed') : '',
-    listing.bathrooms ? listing.bathrooms + ' ' + tx_(lang, 'bath') : '',
-  ].filter(Boolean).join('/');
+    listing.bathrooms ? listing.bathrooms + ' ' + tx_(lang, 'bathShort') : '',
+  ].filter(Boolean).join(tx_(lang, 'roomsSep'));
   var facts = [
     rooms,
     listing.price ? formatPrice_(listing.price, lang) : '',

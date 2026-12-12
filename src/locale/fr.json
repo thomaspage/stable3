@@ -171,6 +171,15 @@
       "otherUnits": "Vous aimeriez recevoir une alerte quand d'autres logements se libèrent?",
       "back": "Retour à l'annonce"
     },
+    "unitGone": {
+      "title": "Désolé, ce logement n'est plus disponible",
+      "rented": "Il a été loué entre-temps.",
+      "missing": "Il n'est plus affiché sur notre site.",
+      "seeOthers": "Voici les logements disponibles en ce moment.",
+      "noneNow": "Aucun logement n'est disponible en ce moment.",
+      "view": "Voir les annonces",
+      "alert": "Vous aimeriez être avisé en premier des nouveaux logements?"
+    },
     "booking": {
       "back": "Retour à l'annonce",
       "heading": "Demande de visite",

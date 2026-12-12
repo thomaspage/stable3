@@ -170,6 +170,15 @@
       "otherUnits": "Want to hear about other units as they become available?",
       "back": "Back to listing"
     },
+    "unitGone": {
+      "title": "Sorry, this unit is no longer available",
+      "rented": "It has been rented since.",
+      "missing": "It is no longer on our site.",
+      "seeOthers": "Here are the units available right now.",
+      "noneNow": "No units are available right now.",
+      "view": "View listings",
+      "alert": "Want to hear about new units first?"
+    },
     "booking": {
       "back": "Back to Listing",
       "heading": "Submit a Visit Request",

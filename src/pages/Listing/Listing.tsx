@@ -513,10 +513,12 @@ const Listing = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     [data, resolvedLocation, displayAddress]
   );
 
-  // Redirect to listings if the listing doesn't exist or is rented
+  // A unit that is rented or no longer exists (an old email, a shared link): to the listings
+  // page, which says "Sorry, this unit is no longer available". Replaces this page in the
+  // history, so Back doesn't bounce here again.
   useEffect(() => {
     if (!loading && data && (!data.listing || data.listing.rented)) {
-      navigate("/listings");
+      navigate("/listings", { replace: true, state: { unitGone: data.listing ? "rented" : "missing" } });
     }
   }, [data, loading, navigate]);
 

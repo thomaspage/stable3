@@ -120,6 +120,7 @@ const LISTING_QUERY = gql`
     listing(id: $id, locale: $locale) {
       sys { id }
       title(locale: "en") # the address: the same in every language
+      rented
       price
       bedrooms
       bathrooms
@@ -332,13 +333,21 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     leaseHolders, hasAnimals, dogCount, catCount, otherAnimalCount, otherAnimalText, smokerAny, additional,
   ]);
 
-  const { data: listingData } = useQuery(LISTING_QUERY, {
+  const { data: listingData, loading: listingLoading } = useQuery(LISTING_QUERY, {
     variables: { id, locale: language },
     skip: !id,
     errorPolicy: "all",
   });
   usePageTitle(listingData?.listing?.title ? PAGE_TITLES.booking(unitTitle(listingData.listing.title, language)) : null);
   const navigate = useNavigate();
+
+  // Book a Visit for a unit that is rented or gone (an old email's button): same as its page,
+  // to the listings page with "Sorry, this unit is no longer available".
+  useEffect(() => {
+    if (!listingLoading && listingData && (!listingData.listing || listingData.listing.rented)) {
+      navigate("/listings", { replace: true, state: { unitGone: listingData.listing ? "rented" : "missing" } });
+    }
+  }, [listingData, listingLoading, navigate]);
 
   const images = listingData?.listing?.imagesCollection?.items?.filter(Boolean) ?? [];
 

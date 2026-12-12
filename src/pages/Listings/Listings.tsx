@@ -50,6 +50,7 @@ import { PRICE_RANGE } from "../../constants";
 import { useGeocodedLocations } from "../../geocode";
 import GetNotifiedButton from "../../components/GetNotified";
 import NoUnitsCard from "./NoUnitsCard";
+import UnitGoneDialog, { UnitGoneReason } from "./UnitGoneDialog";
 import LogoLoader from "../../components/LogoLoader";
 import { NotFoundContainer } from "../NotFound/NotFound.styles";
 import { NotFoundCard, NotFoundTitle, NotFoundBody } from "../NotFound/NotFound.styles";
@@ -177,10 +178,19 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   // Arriving from another page's BOOK A VISIT (e.g. the 404 page): open the
   // unit picker, then clear the flag so a refresh/back doesn't reopen it.
   // (/test's all-pop-ups page opens it with ?preview=pick-unit, npm start only.)
+  // Arriving from a unit that is rented or gone (unit page or its Book a Visit): "Sorry, this
+  // unit is no longer available" (same: shown once). ?preview=unit-gone shows it, npm start only.
+  const [unitGone, setUnitGone] = useState<UnitGoneReason | null>(null);
   useEffect(() => {
-    const previewPicker = process.env.NODE_ENV === "development" &&
-      new URLSearchParams(location.search).get("preview") === "pick-unit";
-    if ((location.state as { openBookVisit?: boolean } | null)?.openBookVisit || previewPicker) {
+    const preview = process.env.NODE_ENV === "development" ? new URLSearchParams(location.search).get("preview") : null;
+    const previewPicker = preview === "pick-unit";
+    const state = location.state as { openBookVisit?: boolean; unitGone?: UnitGoneReason } | null;
+    if (state?.unitGone || preview === "unit-gone") {
+      const reason = state?.unitGone || "rented";
+      setUnitGone(reason);
+      track("Unit Gone Shown", { reason });
+      if (state?.unitGone) navigate(location.pathname, { replace: true, state: null });
+    } else if (state?.openBookVisit || previewPicker) {
       setBookDialogOpen(true);
       if (!previewPicker) navigate(location.pathname, { replace: true, state: null });
     }
@@ -644,11 +654,12 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
                       {(() => {
                         const ordered = tileListings.slice().reverse();
                         // The swipe hint (the first photo slides a little to show there are
-                        // more): every available unit with more than one photo, none of the
-                        // rented ones.
+                        // more): the first two available units with more than one photo. Rented
+                        // units never slide.
                         const hinted = new Set(
                           ordered
                             .filter((l: any) => !l.rented && l.imagesCollection.items.filter((x: any) => x).length > 1)
+                            .slice(0, 2)
                             .map((l: any) => l.sys.id)
                         );
                         return ordered.map((listing: any) => {
@@ -729,6 +740,16 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           <Tune fontSize="large" />
         </SidebarButton>
       </ViewContainer>
+
+      {/* "Sorry, this unit is no longer available" (arrived from a rented or deleted unit) */}
+      <UnitGoneDialog
+        open={!!unitGone}
+        reason={unitGone || "rented"}
+        availableCount={
+          data?.listingCollection?.items ? data.listingCollection.items.filter((l: any) => l && !l.rented).length : null
+        }
+        onClose={() => setUnitGone(null)}
+      />
 
       {/* Unit selection dialog — shown when BOOK A VISIT is clicked from the main listings page */}
       <Dialog

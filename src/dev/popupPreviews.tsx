@@ -3,6 +3,7 @@ import { Backdrop, Box } from "@mui/material";
 import GetNotifiedButton from "components/GetNotified";
 import ShareButton from "components/ShareButton";
 import VisitSentDialog from "../pages/Booking/VisitSentDialog";
+import UnitGoneDialog from "../pages/Listings/UnitGoneDialog";
 import NoUnitsCard from "../pages/Listings/NoUnitsCard";
 import i18n from "../i18n";
 
@@ -65,6 +66,14 @@ export const POPUPS: PopupPreview[] = [
     page: (unit) => (unit ? `/listings/${unit.sys.id}/book?preview=errors` : undefined),
   },
   { id: "pick-unit", group: "Book a Visit", label: "Unit picker (header button)", page: () => "/listings?preview=pick-unit" },
+  {
+    id: "unit-gone", group: "Listings", label: "“No longer available” (old link to a rented unit)",
+    render: (close) => <UnitGoneDialog open reason="rented" availableCount={1} onClose={close} />,
+  },
+  {
+    id: "unit-gone-missing", group: "Listings", label: "“No longer available” (deleted unit, none available)",
+    render: (close) => <UnitGoneDialog open reason="missing" availableCount={0} onClose={close} />,
+  },
   {
     id: "no-units", group: "Listings", label: "“No units available” card",
     render: (close) => (
