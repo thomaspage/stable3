@@ -121,7 +121,7 @@ function makeContext(captured) {
 
 /**
  * A made-up visit request, shaped like the website sends it. lang 'fr': sent from the French
- * website (English answers for you, French ones for the applicant's confirmation).
+ * website (the website sends the answers in English and in French; both emails use the French ones).
  */
 function sampleVisit(listing, lang) {
   return {
@@ -196,7 +196,7 @@ function renderEmails(listing) {
     { key: 'welcome-fr', label: 'FR · Welcome (first sign-up)', send: () => ctx.sendWelcomeEmail_(subscriberFr) },
     {
       key: 'visit-fr',
-      label: 'FR · Visit request (to you, stays English)',
+      label: 'FR · Visit request (to you)',
       send: () => ctx.sendVisitOwnerEmail_(sampleVisit(listing, 'fr')),
     },
     {

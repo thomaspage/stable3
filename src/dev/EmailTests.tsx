@@ -256,7 +256,8 @@ const EmailTests = () => {
         </ToggleButtonGroup>
         <Typography variant="caption" color="text.secondary">
           Language of the unit alert, welcome, shared-unit and visit confirmation emails (as a visitor using the
-          website in that language gets them). Your own emails stay in English.
+          website in that language gets them), and of the visit request to you. Your email check reports stay in
+          English.
         </Typography>
       </Box>
       <Box sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>

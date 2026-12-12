@@ -116,8 +116,9 @@ var TOKEN_RE = /^[0-9a-f-]{36}$/i;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Languages: emails to visitors go out in their language (English or Quebec French): the
-// subscriber's Language column, the language a share or visit request was sent in. Emails
-// to you (visit requests, health reports) stay in English. {name} is filled in by tx_.
+// subscriber's Language column, the language a share or visit request was sent in. Visit
+// requests to you come in the visitor's language too (the language to reply in); health
+// reports stay in English. {name} is filled in by tx_.
 // ─────────────────────────────────────────────────────────────────────────────
 
 var I18N_ = {
@@ -166,6 +167,17 @@ var I18N_ = {
     thankYou: 'Thank you!',
     visitFooter: 'You received this email because you requested a visit on {site}.',
     visitQuestion: 'Questions or forgot to add something?',
+    // The visit request to you, in the visitor's language.
+    ownerVisitSubject: 'Visit Request: {title}',
+    ownerVisitHeading: 'New visit request',
+    ownerVisitIntro: '{who} would like to visit {title}.',
+    ownerVisitLanguage: 'Browsing Language',
+    ownerVisitReplyTitle: 'Reply to set up the visit',
+    ownerVisitReply: 'Replying to this email writes straight to {who}.',
+    ownerVisitFooter: 'Sent by the Book a Visit form on {site}. Also saved in the Visit Requests tab of your notification sheet.',
+    ownerVisitText: 'New visit request from {who} for {title}.',
+    ownerVisitReplyText: 'Reply to this email to answer {who} directly.',
+    openMap: 'Open the map',
     unsubTitle: 'STABL3 — Unsubscribe',
     unsubHeading: 'Stop emails from STABL3?',
     unsubBody: 'You will no longer receive availability alerts from STABL3.',
@@ -223,6 +235,16 @@ var I18N_ = {
     thankYou: 'Merci!',
     visitFooter: 'Vous recevez ce courriel parce que vous avez demandé une visite sur {site}.',
     visitQuestion: 'Des questions ou un détail à ajouter?',
+    ownerVisitSubject: 'Requête de visite : {title}',
+    ownerVisitHeading: 'Nouvelle demande de visite',
+    ownerVisitIntro: '{who} aimerait visiter le {title}.',
+    ownerVisitLanguage: 'Langue utilisée sur le site',
+    ownerVisitReplyTitle: 'Répondez pour planifier la visite',
+    ownerVisitReply: 'Votre réponse à ce courriel est envoyée directement à {who}.',
+    ownerVisitFooter: 'Envoyé par le formulaire « Réserver une visite » de {site}. Aussi enregistré dans l\'onglet Visit Requests de votre feuille de notifications.',
+    ownerVisitText: 'Nouvelle demande de visite : {who} aimerait visiter le {title}.',
+    ownerVisitReplyText: 'Répondez à ce courriel pour écrire directement à {who}.',
+    openMap: 'Ouvrir la carte',
     unsubTitle: 'STABL3 — Désabonnement',
     unsubHeading: 'Ne plus recevoir de courriels de STABL3?',
     unsubBody: 'Vous ne recevrez plus nos alertes de logements disponibles.',
@@ -245,7 +267,7 @@ function lang_(value) {
 /**
  * A unit's title in a language. Titles are written once, in English (the address and unit
  * number: "459 La Verendrye Est. Unit #2"); in French only "Unit" becomes "Unité", like the
- * website. Emails to the owner keep the English title.
+ * website (also in a French visit request to you).
  */
 function unitTitle_(title, lang) {
   var text = String(title || '');
@@ -654,13 +676,13 @@ function visitDetailsText_(fields) {
  * each label stays lined up with its answer. skip: labels left out (the confirmation drops
  * the unit's details and repeated info).
  */
-function visitTable_(fields, skip) {
+function visitTable_(fields, skip, lang) {
   skip = skip || [];
   var rows = Object.keys(fields).filter(function (k) { return skip.indexOf(k) < 0; }).map(function (k, i) {
     // Multi-line answers (occupants, lease holders) start on their own line on the website.
     var v = String(fields[k]).replace(/^\n/, '').replace(/^ {2}/gm, '');
     var cell = /^https?:\/\/\S+$/.test(v)
-      ? '<a href="' + esc_(v) + '" style="color:' + BRAND_COLOR_ + '">Open the map</a>'
+      ? '<a href="' + esc_(v) + '" style="color:' + BRAND_COLOR_ + '">' + esc_(tx_(lang, 'openMap')) + '</a>'
       : esc_(v);
     var shade = i % 2 ? 'background:#f6f6f6;' : '';
     return '<tr><td style="' + shade + 'padding:12px 14px;color:#333;font-size:14px;font-weight:bold;line-height:1.5;' +
@@ -673,44 +695,60 @@ function visitTable_(fields, skip) {
     rows + '</table>';
 }
 
-/** "2027-02-01" → "Feb 1, 2027" (short, for subjects); falls back to the website's text. */
-function shortMoveIn_(visit) {
+/**
+ * "2027-02-01" → "Feb 1, 2027" / "1er février 2027" (short, for subjects); falls back to the
+ * website's text.
+ */
+function shortMoveIn_(visit, lang) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(visit.moveIn || '');
   if (!m) return visit.moveInText || '';
-  return MONTHS_[Number(m[2]) - 1].slice(0, 3) + ' ' + Number(m[3]) + ', ' + m[1];
+  var day = Number(m[3]);
+  if (lang_(lang) === 'fr') return (day === 1 ? '1er' : String(day)) + ' ' + MONTHS_FR_[Number(m[2]) - 1] + ' ' + m[1];
+  return MONTHS_[Number(m[2]) - 1].slice(0, 3) + ' ' + day + ', ' + m[1];
 }
 
 /**
- * "New visit request" email to you. The sender shows the applicant's name ("Alex Martin via
- * STABL3"), so requests are easy to tell apart in your inbox; replying writes to the applicant.
+ * "New visit request" email to you, in the language the visitor used on the website (the
+ * language to reply in): a French request comes in French, its labels and answers included
+ * (the website sends both copies; a request retried later only has the English answers, shown
+ * as they are). The sender shows the applicant's name ("Alex Martin via STABL3"), so requests
+ * are easy to tell apart in your inbox; replying writes to the applicant.
  */
 function sendVisitOwnerEmail_(visit, opts) {
   opts = opts || {};
   var c = cfg_();
+  var lang = lang_(visit.language);
   var who = visit.name || visit.email;
-  var url = c.siteUrl + '/listings/' + visit.listingId;
-  var moveIn = shortMoveIn_(visit);
+  var whoFull = who + (visit.name ? ' (' + visit.email + ')' : '');
+  var title = unitTitle_(visit.listingTitle, lang);
+  var url = c.siteUrl + '/listings/' + visit.listingId + (lang === 'fr' ? '?lang=fr' : '');
+  var moveIn = shortMoveIn_(visit, lang);
   // First row: the language they used on the website (the language to reply in).
-  var fields = { 'Browsing Language': lang_(visit.language) === 'fr' ? 'Français' : 'English' };
-  Object.keys(visit.fields || {}).forEach(function (k) { fields[k] = visit.fields[k]; });
+  var fields = {};
+  fields[tx_(lang, 'ownerVisitLanguage')] = lang === 'fr' ? 'Français' : 'English';
+  var answers = (lang === 'fr' && visit.visitorFields) || visit.fields || {};
+  Object.keys(answers).forEach(function (k) {
+    // The website sends the unit's English title ("Unit #2"): « Unité #2 » in French.
+    fields[k] = answers[k] === visit.listingTitle ? title : answers[k];
+  });
   var rows =
-    headerRow_('New visit request', esc_(who) + (visit.name ? ' (' + esc_(visit.email) + ')' : '') +
-      ' would like to visit ' + esc_(visit.listingTitle) + '.') +
-    '<tr><td style="padding:22px 20px 0;font-family:' + FONT_ + '">' + visitTable_(fields) + '</td></tr>' +
-    sectionRow_('Reply to set up the visit', 'Replying to this email writes straight to ' + who + '.',
-      button_(url, 'View the unit', true));
+    headerRow_(tx_(lang, 'ownerVisitHeading'), esc_(tx_(lang, 'ownerVisitIntro', { who: whoFull, title: title }))) +
+    '<tr><td style="padding:22px 20px 0;font-family:' + FONT_ + '">' + visitTable_(fields, null, lang) + '</td></tr>' +
+    sectionRow_(tx_(lang, 'ownerVisitReplyTitle'), tx_(lang, 'ownerVisitReply', { who: who }),
+      button_(url, tx_(lang, 'viewUnit'), true));
   // No link to the sheet: Gmail turns any Google Drive link into an attachment card.
-  var footer = 'Sent by the Book a Visit form on ' +
-    '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>. ' +
-    'Also saved in the Visit Requests tab of your notification sheet.';
+  var footer = esc_(tx_(lang, 'ownerVisitFooter', { site: '\u0001' })).replace('\u0001',
+    '<a href="' + esc_(c.siteUrl) + '" style="color:#777">' + esc_(c.siteUrl.replace(/^https?:\/\//, '')) + '</a>');
+  var colon = lang === 'fr' ? ' : ' : ': ';
   return sendMail_({
     to: c.visitsTo || reportTo_(),
     // Short: the sender already shows who it's from ("Alex Martin via STABL3").
-    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + 'Visit Request: ' +
-      visit.listingTitle + (moveIn ? ' - ' + moveIn : ''),
+    subject: (opts.subjectPrefix || (visit.test ? '[Test] ' : '')) + tx_(lang, 'ownerVisitSubject', { title: title }) +
+      (moveIn ? ' - ' + moveIn : ''),
     htmlBody: layout_(rows, footer),
-    body: 'New visit request from ' + who + (visit.name ? ' (' + visit.email + ')' : '') + ' for ' + visit.listingTitle +
-      '.\n\n' + visitDetailsText_(fields) + '\n\nReply to this email to answer ' + who + ' directly.\n' + url,
+    body: tx_(lang, 'ownerVisitText', { who: whoFull, title: title }) + '\n\n' +
+      Object.keys(fields).map(function (k) { return k + colon + String(fields[k]).replace(/^\n/, ''); }).join('\n') +
+      '\n\n' + tx_(lang, 'ownerVisitReplyText', { who: who }) + '\n' + url,
     name: (visit.name ? visit.name + ' via ' : '') + c.senderName,
     replyTo: visit.email,
   }, 'visit', opts);
@@ -744,7 +782,7 @@ function sendVisitConfirmation_(visit, opts) {
     '</td></tr>' +
     sectionRow_(summaryTitle) +
     '<tr><td style="padding:0 20px;font-family:' + FONT_ + '">' +
-    visitTable_(fields, VISIT_CONFIRMATION_SKIP_) + '</td></tr>' +
+    visitTable_(fields, VISIT_CONFIRMATION_SKIP_, lang) + '</td></tr>' +
     '<tr><td align="center" style="padding:24px 24px 30px;font-family:' + FONT_ + '">' +
     '<p style="margin:0;font-size:16px;font-weight:bold;color:#222">' + esc_(tx_(lang, 'thankYou')) + '</p></td></tr>';
   var footer = esc_(tx_(lang, 'visitFooter', { site: '\u0001' })).replace('\u0001', siteLink_(lang)) + '<br><br>' +
