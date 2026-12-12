@@ -58,33 +58,21 @@ import { NotFoundCard, NotFoundTitle, NotFoundBody } from "../NotFound/NotFound.
 const LISTINGS_QUERY = gql`
   query (
     $locale: String
-    $priceMin: Float
-    $priceMax: Float
     $bedroomsIn: [Int]
     $bathroomsIn: [Int]
     $cityIn: [String]
     $amenitiesContainsAll: [String]
-    $availableDate: DateTime
+    $and: [ListingFilter]
   ) {
     listingCollection(
       locale: $locale
       order: [rented_DESC, availableDate_DESC]
       where: {
-        price_lte: $priceMax
-        price_gte: $priceMin
         bedrooms_in: $bedroomsIn
         bathrooms_in: $bathroomsIn
         city_in: $cityIn
         amenities_contains_all: $amenitiesContainsAll
-        OR: [
-          { availableDate_exists: false }
-          {
-            AND: [
-              { availableDate_exists: true }
-              { availableDate_lte: $availableDate }
-            ]
-          }
-        ]
+        AND: $and # the date and price filters, see listingsAnd
       }
     ) {
       items {
@@ -212,17 +200,34 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     });
   }, [filters]);
 
+  // The date filter, and the price filter for available units only. Rented units skip the price
+  // filter: their cards hide the price, and if they came and went with a narrow price range,
+  // anyone could work out what they rent for. (The price part is only added when a price is
+  // set: Contentful reads an empty condition inside an OR as "matches nothing".)
+  const listingsAnd = useMemo(() => {
+    const and: object[] = [
+      {
+        OR: [
+          { availableDate_exists: false },
+          { AND: [{ availableDate_exists: true }, { availableDate_lte: filters.availableDate }] },
+        ],
+      },
+    ];
+    if (filters.priceMin !== undefined || filters.priceMax !== undefined) {
+      and.push({ OR: [{ rented: true }, { price_gte: filters.priceMin, price_lte: filters.priceMax }] });
+    }
+    return and;
+  }, [filters.availableDate, filters.priceMin, filters.priceMax]);
+
   // Fetch listings from Contentful with current filters
   const { data, loading } = useQuery(LISTINGS_QUERY, {
     variables: {
       locale: language,
-      priceMin: filters.priceMin,
-      priceMax: filters.priceMax,
       bedroomsIn: filters.bedroomsIn,
       bathroomsIn: filters.bathroomsIn,
       cityIn: filters.cityIn,
       amenitiesContainsAll: filters.amenitiesContainsAll,
-      availableDate: filters.availableDate,
+      and: listingsAnd,
     },
     errorPolicy: "all",
   });
