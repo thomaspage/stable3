@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>STABL3 preview</title>
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <!--
+      STABL3 preview (/preview.html; the old /loading-devices.html leads here): the real site,
+      the loading screen or the emails inside phone, tablet and computer-sized frames (upright
+      and sideways), so every screen size can be checked from a computer. Each frame is its own
+      small browser window, so the page inside lays itself out exactly as on that device.
+      Opens on the real site, every device, light, Mirror on.
+
+      Mirror (real site): what you do in one frame happens in all of them: going to another page,
+      scrolling, and pressing the same button (matched by its name, e.g. "Map view", "Dark").
+
+      Page (real site): which page every frame opens on: listings (list or map), "No units match",
+      a unit's page, Book a visit, the 404 page… (?page=list|map|nomatch|unit|book|404, &unit=<id>).
+      With npm start, also: "No units available", the unit picker and Book a visit with the missed
+      sections in red (the site's test previews, which only exist there).
+
+      Emails (only while `npm start` runs, never online): the Get Notified emails built from
+      backend/get-notified/Code.gs by the dev server (src/setupProxy.js). Open straight to them
+      with ?source=emails (optional: &email=welcome, &listing=<Contentful id>). &lang=fr|en: the language of the site and the emails.
+    -->
+    <style>
+      :root { --orange: #d4842f; --bg: #f3f3f3; --text: #333; --muted: #888; --bezel: #222; }
+      html.dark { --bg: #1b1b1b; --text: #eee; --muted: #999; --bezel: #000; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
+      header { padding: 12px 20px 4px; text-align: center; }
+      h1 { margin: 0 0 2px; font-size: 18px; }
+      header p { margin: 0; font-size: 12px; color: var(--muted); }
+      .bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+      .group { display: inline-flex; border: 1px solid var(--orange); border-radius: 999px; overflow: hidden; }
+      .group button, .solo {
+        font: inherit; font-size: 14px; padding: 6px 14px; cursor: pointer; border: 0;
+        background: transparent; color: var(--orange);
+      }
+      .group button + button { border-left: 1px solid var(--orange); }
+      .group button.on { background: var(--orange); color: #fff; }
+      .group button:disabled { opacity: 0.4; cursor: default; }
+      .solo { border: 1px solid var(--orange); border-radius: 999px; }
+      .solo:hover, .group button:not(.on):not(:disabled):hover { background: rgba(212, 132, 47, 0.12); }
+      #stage { display: flex; gap: 28px; justify-content: center; align-items: flex-start; padding: 14px 20px 20px; }
+      #stage.rows { flex-direction: column; align-items: center; }
+      .stack { display: flex; gap: 28px; align-items: center; }
+      #stage.cols .stack { flex-direction: column; }
+      #stage.rows .stack { flex-direction: row; align-items: flex-start; }
+      .device { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .device .label { font-size: 13px; color: var(--muted); line-height: 18px; }
+      .frame { background: var(--bezel); padding: 10px; border-radius: 28px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
+      .frame.computer { border-radius: 10px; padding: 8px; }
+      .screen { overflow: hidden; border-radius: 20px; background: #fff; position: relative; }
+      .frame.computer .screen { border-radius: 4px; }
+      .screen iframe { border: 0; transform-origin: 0 0; position: absolute; top: 0; left: 0; background: #fff; }
+      .pick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+      .pick select {
+        font: inherit; font-size: 14px; color: var(--orange); cursor: pointer; appearance: none;
+        border: 1px solid var(--orange); border-radius: 999px; padding: 6px 32px 6px 14px; max-width: 340px;
+        background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23d4842f' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;
+      }
+      .pick select:hover { background-color: rgba(212, 132, 47, 0.12); }
+      .pick select option { color: #333; background: #fff; }
+      html.dark .pick select option { color: #eee; background: #1b1b1b; }
+      [hidden] { display: none !important; }
+      #mailinfo { max-width: 900px; margin: 8px auto 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+      #mailinfo b { color: var(--text); }
+      #mailinfo details { margin-top: 2px; }
+      #mailinfo summary { cursor: pointer; color: var(--orange); }
+      #mailinfo pre { text-align: left; white-space: pre-wrap; font-size: 12px; background: rgba(127, 127, 127, 0.12); padding: 10px; border-radius: 8px; max-height: 240px; overflow: auto; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>STABL3 preview: every screen size</h1>
+      <p>Each frame behaves like the real device (upright or sideways). Frames are shrunk to fit your screen, all at the same scale. With Mirror on, what you do in one frame happens in all of them.</p>
+      <div class="bar">
+        <div class="group" id="devices">
+          <button type="button" data-d="phones">Phones</button>
+          <button type="button" data-d="tablets">Tablets</button>
+          <button type="button" data-d="computer">Computer</button>
+          <button type="button" data-d="all" class="on">All</button>
+        </div>
+        <div class="group" id="source">
+          <button type="button" data-s="site" class="on">Real site</button>
+          <button type="button" data-s="loader">Loading screen</button>
+          <button type="button" data-s="emails" hidden>Emails</button>
+        </div>
+        <div class="group" id="lang" title="Language of the real site and the emails">
+          <button type="button" data-l="fr">Français</button>
+          <button type="button" data-l="en" class="on">English</button>
+        </div>
+        <div class="group" id="theme">
+          <button type="button" data-t="light" class="on">Light</button>
+          <button type="button" data-t="dark">Dark</button>
+        </div>
+        <div class="group" id="mirror">
+          <button type="button" data-m="on" class="on">Mirror on</button>
+          <button type="button" data-m="off">Off</button>
+        </div>
+        <button type="button" class="solo" id="replay">Replay</button>
+      </div>
+      <!-- Website only: which page every frame opens on (and which unit, for a unit's pages). -->
+      <div class="bar" id="pagebar" hidden>
+        <label class="pick">Page
+          <select id="page">
+            <option value="list">Listings: list</option>
+            <option value="map">Listings: map</option>
+            <option value="nomatch">No units match (filters)</option>
+            <option value="none" data-dev>No units available</option>
+            <option value="picker" data-dev>Book a visit: choose a unit</option>
+            <option value="unit">Unit page</option>
+            <option value="book">Book a visit</option>
+            <option value="bookErrors" data-dev>Book a visit: missed sections in red</option>
+            <option value="404">404 page (link that doesn't exist)</option>
+          </select>
+        </label>
+        <label class="pick" id="unitpick" hidden>Unit
+          <select id="unit"><option value="">Loading the units…</option></select>
+        </label>
+      </div>
+      <!-- Website only, with npm start: which units show as available (same as /test → scenarios). -->
+      <div class="bar" id="unitbar" hidden>
+        <div class="group" id="units">
+          <button type="button" data-u="real">Real data</button>
+          <button type="button" data-u="some">Some units available</button>
+          <button type="button" data-u="all">All available</button>
+          <button type="button" data-u="none">None available</button>
+        </div>
+      </div>
+      <div class="bar" id="emailbar" hidden>
+        <div class="group" id="email"></div>
+      </div>
+      <div id="mailinfo" hidden></div>
+    </header>
+    <div id="stage"></div>
+
+    <script>
+      // Sizes in CSS pixels, the way each device reports its screen to a web page.
+      var DEVICES = {
+        phone: { name: "Phone", w: 390, h: 844 },
+        phoneLand: { name: "Phone sideways", w: 844, h: 390 },
+        tablet: { name: "Tablet", w: 820, h: 1180 },
+        tabletLand: { name: "Tablet sideways", w: 1180, h: 820 },
+        computer: { name: "Computer", w: 1440, h: 900 },
+      };
+      var GROUPS = {
+        phones: ["phone", "phoneLand"],
+        tablets: ["tablet", "tabletLand"],
+        computer: ["computer"],
+        all: ["phone", "phoneLand", "tablet", "tabletLand", "computer"],
+      };
+      var params = new URLSearchParams(location.search);
+      // Unit scenario (npm start only): the site's test mode, kept in localStorage like /test does.
+      var TEST_MODE_KEY = "stabl3:testMode";
+      var savedMode = localStorage.getItem(TEST_MODE_KEY);
+      var state = {
+        device: "all", source: "site", theme: "light", mirror: "on", email: (params.get("email") || "alert").replace(/-fr$/, ""),
+        // Language of the real site and the emails: ?lang=, else the site's own choice in this browser.
+        lang: (params.get("lang") || localStorage.getItem("stabl3:lang")) === "fr" ? "fr" : "en",
+        units: savedMode === "some" || savedMode === "all" || savedMode === "none" ? savedMode : "real",
+        page: "list", // the page the website frames open on (see PAGES)
+        unit: params.get("unit") || "", // the unit for a unit's pages (its Contentful id)
+      };
+      // The website's pages, as addresses (?view=map and ?preview=no-match work everywhere; the
+      // other previews only under npm start, so those choices are hidden online).
+      var UNIT_PAGES = { unit: 1, book: 1, bookErrors: 1 };
+      function pageUrl() {
+        var q = "lang=" + state.lang + "&replay=" + Date.now();
+        var u = encodeURIComponent(state.unit);
+        switch (state.page) {
+          case "map": return "/listings?view=map&" + q;
+          case "nomatch": return "/listings?preview=no-match&" + q;
+          case "picker": return "/listings?preview=pick-unit&" + q;
+          case "unit": return "/listings/" + u + "?" + q;
+          case "book": return "/listings/" + u + "/book?" + q;
+          case "bookErrors": return "/listings/" + u + "/book?preview=errors&" + q;
+          case "404": return "/page-qui-nexiste-pas?" + q;
+          default: return "/listings?" + q; // list, and "none" (every unit shown as rented)
+        }
+      }
+      // Test mode for the frames: the picked unit scenario, or "none" for "No units available".
+      function applyUnits() {
+        var mode = state.page === "none" ? "none" : state.units;
+        if (mode === "real") localStorage.removeItem(TEST_MODE_KEY);
+        else localStorage.setItem(TEST_MODE_KEY, mode);
+      }
+      var mail = null; // the email list from the dev server (subjects, senders, plain text)
+      var devServer = false; // true under npm start (the dev server answers /__emails/list.json)
+
+      function pick(groupId, attr, key) {
+        var group = document.getElementById(groupId);
+        group.addEventListener("click", function (e) {
+          var b = e.target.closest("button");
+          if (!b || b.disabled) return;
+          state[key] = b.getAttribute(attr);
+          Array.prototype.forEach.call(group.children, function (c) { c.classList.toggle("on", c === b); });
+          if (key === "theme") document.documentElement.classList.toggle("dark", state.theme === "dark");
+          if (key === "units") { applyUnits(); setUnits(null); } // availability changes: list the units again
+          if (key === "source" || key === "email" || key === "lang") showMailInfo();
+          if (key !== "mirror") render();
+        });
+      }
+      pick("devices", "data-d", "device");
+      pick("source", "data-s", "source");
+      pick("theme", "data-t", "theme");
+      pick("lang", "data-l", "lang");
+      pick("mirror", "data-m", "mirror");
+      pick("email", "data-e", "email");
+      pick("units", "data-u", "units");
+      document.getElementById("replay").onclick = render;
+      document.getElementById("page").addEventListener("change", function (e) { state.page = e.target.value; render(); });
+      document.getElementById("unit").addEventListener("change", function (e) { state.unit = e.target.value; render(); });
+
+      // ---------------------------------------------------------------- units (for the page picker)
+
+      // The site's listings page shares its units (id, title, rented) with this page as
+      // window.__stabl3Units: taken from a frame showing the listings, or else from a hidden one.
+      var unitList = null, unitWaiters = [], helper = null;
+      var LISTINGS_PAGES = { list: 1, map: 1, nomatch: 1, picker: 1 };
+
+      function setUnits(list) {
+        unitList = list;
+        var sel = document.getElementById("unit");
+        if (!list) { sel.innerHTML = '<option value="">Loading the units…</option>'; return; }
+        var sorted = list.filter(function (u) { return !u.rented; }).concat(list.filter(function (u) { return u.rented; }));
+        if (!sorted.some(function (u) { return u.id === state.unit; })) state.unit = sorted.length ? sorted[0].id : "";
+        sel.innerHTML = sorted.map(function (u) {
+          return '<option value="' + escText(u.id) + '">' + escText(u.title) + (u.rented ? " (rented: sends back to the listings)" : "") + "</option>";
+        }).join("") || '<option value="">No units found</option>';
+        sel.value = state.unit;
+        var waiting = unitWaiters;
+        unitWaiters = [];
+        waiting.forEach(function (f) { f(); });
+      }
+
+      function ensureUnits(then) {
+        if (unitList) { if (then) then(); return; }
+        if (then) unitWaiters.push(then);
+        // The frames are opening the listings page: the list comes from them (below).
+        if (helper || (LISTINGS_PAGES[state.page] && state.source === "site")) return;
+        helper = document.createElement("iframe");
+        helper.setAttribute("aria-hidden", "true");
+        helper.tabIndex = -1;
+        helper.style.cssText = "position:absolute;left:-10000px;top:0;width:1440px;height:900px;border:0";
+        helper.src = "/listings?lang=" + state.lang + "&units=" + Date.now();
+        document.body.appendChild(helper);
+        var started = Date.now();
+        var poll = setInterval(function () {
+          var list = null;
+          try { list = helper.contentWindow.__stabl3Units; } catch (e) {}
+          if (!list && Date.now() - started < 30000) return;
+          clearInterval(poll);
+          helper.remove();
+          helper = null;
+          if (!unitList) setUnits(list ? list.slice() : []);
+        }, 300);
+      }
+
+      setInterval(function () {
+        if (unitList || state.source !== "site" || state.page === "none") return;
+        for (var i = 0; i < frames.length; i++) {
+          var list = null;
+          try { list = frames[i].contentWindow.__stabl3Units; } catch (e) {}
+          if (list) return setUnits(list.slice());
+        }
+      }, 400);
+      window.addEventListener("resize", function () { clearTimeout(window.__r); window.__r = setTimeout(render, 150); });
+
+      // ---------------------------------------------------------------- frame contents
+
+      // The loading screen exactly as index.html shows it, with the same styles (loading.css).
+      function loaderPage() {
+        return (
+          '<!DOCTYPE html><html class="' + (state.theme === "dark" ? "stabl3-dark" : "") + '"><head>' +
+          '<meta name="viewport" content="width=device-width, initial-scale=1" />' +
+          '<link rel="stylesheet" href="/loading.css" /><style>body{margin:0}</style></head><body>' +
+          '<div class="stabl3-boot stabl3-loader" role="status" aria-label="Loading">' +
+          '<img src="/email/stabl3-mark.png" alt="" /></div></body></html>'
+        );
+      }
+
+      // Phones and tablets have scrollbars that float over the page and take no room; hide the
+      // computer's scrollbar inside those frames so the layout matches what visitors see.
+      function phoneLikeScrollbars(doc) {
+        var style = doc.createElement("style");
+        style.textContent = "*{scrollbar-width:none}*::-webkit-scrollbar{display:none}";
+        doc.head.appendChild(style);
+      }
+
+      var frames = []; // the iframes on screen
+
+      function loadFrame(iframe, key) {
+        if (state.source === "emails") {
+          iframe.addEventListener("load", function () {
+            try {
+              if (key !== "computer") phoneLikeScrollbars(iframe.contentDocument);
+              attachMirror(iframe);
+            } catch (e) {}
+          });
+          var listing = params.get("listing");
+          iframe.src = "/__emails/" + encodeURIComponent(emailKey()) + ".html?theme=" + state.theme +
+            (listing ? "&listing=" + encodeURIComponent(listing) : "") + "&t=" + Date.now();
+        } else if (state.source === "site") {
+          // The real site remembers light/dark in localStorage ("mode"), shared with these frames.
+          localStorage.setItem("mode", state.theme);
+          iframe.addEventListener("load", function () {
+            try {
+              if (key !== "computer") phoneLikeScrollbars(iframe.contentDocument);
+              attachMirror(iframe);
+            } catch (e) {}
+          });
+          iframe.src = pageUrl();
+        } else {
+          iframe.srcdoc = loaderPage();
+        }
+      }
+
+      // ---------------------------------------------------------------- layout
+
+      // Frame size on screen at scale s: the device's screen, plus the bezel (24 px) and, under
+      // it, the label (24 px).
+      var GAP = 28, BEZEL = 24, LABEL = 24;
+
+      // Every way to arrange the frames: in some order, cut into groups; the groups are either
+      // columns (frames stacked) placed side by side, or rows placed one under the other.
+      // Returns the arrangement that lets the frames be the biggest (one scale for all).
+      function bestLayout(keys, availW, availH) {
+        var best = { scale: 0 };
+        permutations(keys).forEach(function (order) {
+          cuts(order).forEach(function (groups) {
+            ["cols", "rows"].forEach(function (mode) {
+              var s = scaleFor(groups, mode, availW, availH);
+              if (s > best.scale + 0.001) best = { scale: s, groups: groups, mode: mode };
+            });
+          });
+        });
+        best.scale = Math.min(1, Math.floor(best.scale * 100) / 100);
+        return best;
+      }
+
+      function scaleFor(groups, mode, availW, availH) {
+        var limits = [1];
+        var across = mode === "cols" ? "w" : "h"; // groups are laid out along this side…
+        var along = mode === "cols" ? "h" : "w"; // …and each group's frames along this one
+        var room = { w: availW, h: availH };
+        var pad = { w: BEZEL, h: BEZEL + LABEL };
+        // Across: the groups side by side; each group as wide (tall) as its biggest frame.
+        var sumMax = 0;
+        groups.forEach(function (g) { sumMax += Math.max.apply(null, g.map(function (k) { return DEVICES[k][across]; })); });
+        limits.push((room[across] - groups.length * pad[across] - GAP * (groups.length - 1)) / sumMax);
+        // Along: each group's frames one after the other.
+        groups.forEach(function (g) {
+          var sum = 0;
+          g.forEach(function (k) { sum += DEVICES[k][along]; });
+          limits.push((room[along] - g.length * pad[along] - GAP * (g.length - 1)) / sum);
+        });
+        return Math.min.apply(null, limits);
+      }
+
+      function permutations(a) {
+        if (a.length <= 1) return [a.slice()];
+        var out = [];
+        a.forEach(function (x, i) {
+          permutations(a.slice(0, i).concat(a.slice(i + 1))).forEach(function (p) { out.push([x].concat(p)); });
+        });
+        return out;
+      }
+
+      // Every way to cut a sequence into consecutive groups.
+      function cuts(a) {
+        var out = [];
+        for (var mask = 0; mask < 1 << (a.length - 1); mask++) {
+          var groups = [[a[0]]];
+          for (var i = 1; i < a.length; i++) {
+            if (mask & (1 << (i - 1))) groups.push([a[i]]);
+            else groups[groups.length - 1].push(a[i]);
+          }
+          out.push(groups);
+        }
+        return out;
+      }
+
+      function render() {
+        var stage = document.getElementById("stage");
+        stage.innerHTML = "";
+        frames = [];
+        updateBars(); // first, so the frames are sized for the rows of buttons actually shown
+        if (state.source === "site") {
+          applyUnits();
+          // A unit's page needs a unit: wait for the list of units, then show it.
+          if (UNIT_PAGES[state.page] && !state.unit) {
+            stage.innerHTML = '<p style="color:var(--muted)">Loading the units…</p>';
+            return ensureUnits(render);
+          }
+          if (!unitList) ensureUnits();
+        }
+        var keys = GROUPS[state.device];
+        var availW = stage.clientWidth - 40;
+        var availH = window.innerHeight - stage.getBoundingClientRect().top - 34;
+        var layout = bestLayout(keys, availW, availH);
+        var scale = layout.scale;
+        stage.className = layout.mode;
+        layout.groups.forEach(function (g) {
+          var stack = document.createElement("div");
+          stack.className = "stack";
+          g.forEach(function (k) { stack.appendChild(deviceFrame(k, scale)); });
+          stage.appendChild(stack);
+        });
+      }
+
+      // The buttons and pickers that depend on what's shown.
+      function updateBars() {
+        var keys = GROUPS[state.device];
+        // Mirror only means something with the real site (or emails) in more than one frame.
+        var mirrorButtons = document.querySelectorAll("#mirror button");
+        Array.prototype.forEach.call(mirrorButtons, function (b) { b.disabled = state.source === "loader" || keys.length < 2; });
+        document.getElementById("replay").textContent = state.source === "loader" ? "Replay" : "Reload";
+        // The loading screen has no words: no language to pick.
+        Array.prototype.forEach.call(document.querySelectorAll("#lang button"), function (b) {
+          b.disabled = state.source === "loader";
+          b.classList.toggle("on", b.getAttribute("data-l") === state.lang);
+        });
+        // Unit scenarios: only for the website, and only under npm start (test mode is off online).
+        // "No units available" sets its own (every unit rented), so they're off while it's picked.
+        document.getElementById("unitbar").hidden = !(state.source === "site" && devServer);
+        Array.prototype.forEach.call(document.querySelectorAll("#units button"), function (b) {
+          b.classList.toggle("on", b.getAttribute("data-u") === state.units);
+          b.disabled = state.page === "none";
+        });
+        // Page picker: website only; the test previews only under npm start.
+        document.getElementById("pagebar").hidden = state.source !== "site";
+        Array.prototype.forEach.call(document.querySelectorAll("#page option[data-dev]"), function (o) {
+          o.hidden = o.disabled = !devServer;
+        });
+        document.getElementById("page").value = state.page;
+        document.getElementById("unitpick").hidden = !UNIT_PAGES[state.page];
+      }
+
+      // ---------------------------------------------------------------- emails
+
+      // The email shown: the picked one, in French when the language switch says so (and it has a French version).
+      function emailKey() {
+        var fr = state.email + "-fr";
+        return state.lang === "fr" && mail && mail.emails.some(function (e) { return e.key === fr; }) ? fr : state.email;
+      }
+
+      var escText = function (s) {
+        return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      };
+
+      // Under the buttons: what the inbox shows (subject + preview line), and the plain-text version.
+      function showMailInfo() {
+        var on = state.source === "emails" && mail;
+        document.getElementById("emailbar").hidden = !on;
+        var info = document.getElementById("mailinfo");
+        info.hidden = !on;
+        if (!on) return;
+        var e = mail.emails.filter(function (x) { return x.key === emailKey(); })[0] || mail.emails[0];
+        info.innerHTML =
+          "In the inbox: <b>" + escText(e.name) + "</b> · <b>" + escText(e.subject) + "</b>" +
+          (e.preheader ? " — " + escText(e.preheader) : "") +
+          "<br>Built from Code.gs on this computer (nothing is sent) with the listing “" + escText(mail.listing.title) + "”." +
+          (mail.note ? " " + escText(mail.note) : "") +
+          " Dark: roughly how Gmail's phone app darkens it (each mail app does it its own way)." +
+          "<details><summary>Plain-text version</summary><pre>" + escText(e.text) + "</pre></details>";
+      }
+
+      // The dev server (npm start) builds the emails; online there is no such address, so the
+      // Emails button stays hidden there.
+      function loadMailList() {
+        var listing = params.get("listing");
+        return fetch("/__emails/list.json" + (listing ? "?listing=" + encodeURIComponent(listing) : ""))
+          .then(function (r) {
+            var json = r.ok && (r.headers.get("content-type") || "").indexOf("json") >= 0;
+            return json ? r.json() : null;
+          })
+          .catch(function () { return null; })
+          .then(function (list) {
+            if (!list || !list.emails || !list.emails.length) return false;
+            mail = list;
+            devServer = true;
+            document.getElementById("unitbar").hidden = state.source !== "site";
+            // One button per email; the language switch picks its French version (key ending in -fr).
+            var base = list.emails.filter(function (e) { return !/-fr$/.test(e.key); });
+            if (!base.some(function (e) { return e.key === state.email; })) state.email = base[0].key;
+            document.getElementById("email").innerHTML = base.map(function (e) {
+              return '<button type="button" data-e="' + escText(e.key) + '"' + (e.key === state.email ? ' class="on"' : "") + ">" + escText(e.label) + "</button>";
+            }).join("");
+            document.querySelector('#source [data-s="emails"]').hidden = false;
+            updateBars(); // the test-only pages can now be picked
+            return true;
+          });
+      }
+
+      function deviceFrame(k, scale) {
+        var d = DEVICES[k];
+        var wrap = document.createElement("div");
+        wrap.className = "device";
+        var frame = document.createElement("div");
+        frame.className = "frame " + k;
+        var screen = document.createElement("div");
+        screen.className = "screen";
+        screen.style.width = Math.round(d.w * scale) + "px";
+        screen.style.height = Math.round(d.h * scale) + "px";
+        var iframe = document.createElement("iframe");
+        iframe.title = d.name + " preview";
+        iframe.width = d.w;
+        iframe.height = d.h;
+        iframe.style.transform = "scale(" + scale + ")";
+        loadFrame(iframe, k);
+        frames.push(iframe);
+        screen.appendChild(iframe);
+        frame.appendChild(screen);
+        var label = document.createElement("div");
+        label.className = "label";
+        label.textContent = d.name + " · " + d.w + " × " + d.h + (scale < 1 ? " · shown at " + Math.round(scale * 100) + "%" : "");
+        wrap.appendChild(frame);
+        wrap.appendChild(label);
+        return wrap;
+      }
+
+      // ---------------------------------------------------------------- mirror
+
+      function mirrorOn() { return state.mirror === "on" && state.source !== "loader"; }
+
+      function otherWindows(win) {
+        return frames
+          .map(function (f) { try { return f.contentWindow; } catch (e) { return null; } })
+          .filter(function (w) { return w && w !== win && w.document && w.document.body; });
+      }
+
+      // What a press can be mirrored on: buttons and the like, plus the map's price pins (the
+      // n-th pin opens the same unit in every frame: same units, same order) and the map
+      // itself (a tap on the map closes the open pin's card).
+      var CLICKABLE = 'button, [role="button"], [role="option"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], input[type="checkbox"], input[type="radio"], .mapboxgl-marker, canvas.mapboxgl-canvas';
+
+      // A button's name, the same in every frame: its label for screen readers, or its text.
+      function nameOf(el) {
+        return (el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+      }
+
+      function visible(el) {
+        if (!el.getClientRects().length) return false;
+        if (el.closest('[aria-hidden="true"]')) return false;
+        return el.ownerDocument.defaultView.getComputedStyle(el).visibility !== "hidden";
+      }
+
+      function sameNamed(doc, name) {
+        return Array.prototype.filter.call(doc.querySelectorAll(CLICKABLE), function (c) { return nameOf(c) === name && visible(c); });
+      }
+
+      // The page's main scrolling area: the biggest element that scrolls.
+      function mainScroller(doc) {
+        var best = null, bestArea = 0;
+        var all = [doc.scrollingElement].concat(Array.prototype.slice.call(doc.querySelectorAll("div, main, section")));
+        all.forEach(function (e) {
+          if (!e || e.scrollHeight <= e.clientHeight + 5) return;
+          if (e !== doc.scrollingElement) {
+            var oy = doc.defaultView.getComputedStyle(e).overflowY;
+            if (oy !== "auto" && oy !== "scroll") return;
+          }
+          var area = e.clientWidth * e.clientHeight;
+          if (area > bestArea) { best = e; bestArea = area; }
+        });
+        return best;
+      }
+
+      function attachMirror(iframe) {
+        var win = iframe.contentWindow, doc = iframe.contentDocument;
+        win.__stabl3Path = win.location.pathname;
+
+        // Same button pressed in the other frames (the n-th one of that name, if there are several).
+        doc.addEventListener("click", function (e) {
+          if (!mirrorOn() || !e.isTrusted) return;
+          var el = e.target.closest(CLICKABLE);
+          if (!el || !visible(el)) return;
+          var name = nameOf(el);
+          if (!name) return;
+          var index = sameNamed(doc, name).indexOf(el);
+          otherWindows(win).forEach(function (w) {
+            var matches = sameNamed(w.document, name);
+            var target = matches[Math.max(0, Math.min(index, matches.length - 1))];
+            if (target) target.click();
+          });
+        }, true);
+
+        // Scrolling the page: the others scroll to the same point (as a share of their length).
+        doc.addEventListener("scroll", function (e) {
+          if (!mirrorOn() || Date.now() < (win.__stabl3Quiet || 0)) return;
+          var sc = e.target === doc ? doc.scrollingElement : e.target;
+          if (!sc || sc !== mainScroller(doc)) return;
+          var ratio = sc.scrollTop / Math.max(1, sc.scrollHeight - sc.clientHeight);
+          otherWindows(win).forEach(function (w) {
+            var t = mainScroller(w.document);
+            if (!t) return;
+            w.__stabl3Quiet = Date.now() + 200;
+            t.scrollTop = ratio * (t.scrollHeight - t.clientHeight);
+          });
+        }, true);
+      }
+
+      // Going to another page in one frame: the others follow (the site changes pages without
+      // reloading, so this checks each frame's address a few times a second).
+      setInterval(function () {
+        if (!mirrorOn()) return;
+        frames.forEach(function (f) {
+          var win;
+          try { win = f.contentWindow; if (!win || !win.__stabl3Path) return; } catch (e) { return; }
+          var path = win.location.pathname;
+          if (path === win.__stabl3Path) return;
+          win.__stabl3Path = path;
+          otherWindows(win).forEach(function (w) {
+            if (!w.__stabl3Path || w.location.pathname === path) return;
+            w.__stabl3Path = path;
+            w.history.pushState(null, "", path);
+            w.dispatchEvent(new w.PopStateEvent("popstate", { state: null }));
+          });
+        });
+      }, 250);
+
+      // Start from the link's settings, if any: ?device=phones|tablets|computer|all,
+      // ?source=loader, ?mirror=on|off, ?theme=light|dark (otherwise: the real site, every
+      // device, light, Mirror on). Then the emails if asked for (?source=emails) and the dev
+      // server has them.
+      function preset(groupId, attr, key, value) {
+        var b = document.querySelector("#" + groupId + " [" + attr + '="' + value + '"]');
+        if (!b) return;
+        state[key] = value;
+        Array.prototype.forEach.call(document.getElementById(groupId).children, function (c) { c.classList.toggle("on", c === b); });
+        if (key === "theme") document.documentElement.classList.toggle("dark", value === "dark");
+      }
+      var startTheme = params.get("theme") === "dark" ? "dark" : "light";
+      preset("theme", "data-t", "theme", startTheme);
+      if (params.get("device")) preset("devices", "data-d", "device", params.get("device"));
+      if (params.get("mirror")) preset("mirror", "data-m", "mirror", params.get("mirror"));
+      if (params.get("source") === "loader") preset("source", "data-s", "source", "loader");
+      if (document.querySelector('#page option[value="' + params.get("page") + '"]')) state.page = params.get("page");
+      render();
+      loadMailList().then(function (ok) {
+        if (ok && params.get("source") === "emails") document.querySelector('#source [data-s="emails"]').click();
+      });
+    </script>
+  </body>
+</html>
