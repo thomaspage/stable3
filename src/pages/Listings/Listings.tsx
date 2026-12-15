@@ -546,7 +546,7 @@ const Listings = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       {/* The page's main heading: read by screen readers and search engines, not shown. */}
       <Box
         component="h1"
-        sx={{ position: "absolute", width: 1, height: 1, m: -1, p: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 }}
+        sx={{ position: "absolute", width: "1px", height: "1px", m: "-1px", p: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 }}
       >
         {t("listings.heading")}
       </Box>

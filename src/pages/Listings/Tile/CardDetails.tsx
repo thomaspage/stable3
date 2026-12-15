@@ -119,7 +119,9 @@ const CardDetails = ({
             {f.label && !ghost ? (
               <>
                 <span aria-hidden="true">{f.text}</span>
-                <Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+                {/* Read by screen readers only. "1px", not 1: in sx, 1 means 100%, which made
+                    this invisible box as wide as the card and let phones swipe the page sideways. */}
+                <Box component="span" sx={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>
                   {f.label}
                 </Box>
               </>

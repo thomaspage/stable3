@@ -95,13 +95,33 @@ const INCOME_RANGES = [
 ];
 
 // The form's sections, in the order they appear (errors are reported in this order).
-const SECTION_ORDER = ["email", "occupants", "moveIn", "reason", "leaseHolders", "animals", "smokers"] as const;
+const SECTION_ORDER = ["contact", "occupants", "moveIn", "reason", "leaseHolders", "animals", "smokers"] as const;
 type SectionKey = typeof SECTION_ORDER[number];
 type SectionErrors = Partial<Record<SectionKey, string>>;
 
 // Occupant labels: the main ones, then family members (grouped under "Family member").
 const MAIN_OCCUPANTS = ["Myself", "Spouse/Partner", "Child", "Friend"];
 const FAMILY_OCCUPANTS = ["Mother", "Father", "Brother", "Sister", "Cousin"];
+
+// Phone numbers: a North American number (10 digits, a leading 1 allowed, any spacing,
+// dashes, dots or brackets), or an international one written with "+" (8 to 15 digits).
+const PHONE_CHARS = /^[+\d\s().-]+$/;
+function isValidPhone(value: string) {
+  const v = value.trim();
+  if (!v || !PHONE_CHARS.test(v) || v.lastIndexOf("+") > 0) return false;
+  const digits = v.replace(/\D/g, "");
+  if (v.startsWith("+") && !v.startsWith("+1")) return digits.length >= 8 && digits.length <= 15;
+  const local = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  // Area code and exchange can't start with 0 or 1.
+  return local.length === 10 && /^[2-9]\d{2}[2-9]/.test(local);
+}
+/** "(819) 555 1234" / "+1 819.555.1234" → "819-555-1234"; an international number stays as typed. */
+function formatPhone(value: string) {
+  const v = value.trim().replace(/\s+/g, " ");
+  if (!isValidPhone(v) || (v.startsWith("+") && !v.startsWith("+1"))) return v;
+  const local = v.replace(/\D/g, "").slice(-10);
+  return `${local.slice(0, 3)}-${local.slice(3, 6)}-${local.slice(6)}`;
+}
 
 /** A saved draft from before the dropdowns: free-text answers move to "Other" / are cleared. */
 function migrateLeaseHolder(lh: Partial<LeaseHolder>): LeaseHolder {
@@ -268,7 +288,8 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const [email, setEmail] = useState<string>(draft.email ?? "");
   const [emailTouched, setEmailTouched] = useState(false);
   const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
-  const emailInvalid = emailTouched && !isValidEmail(email);
+  const [phone, setPhone] = useState<string>(draft.phone ?? "");
+  const [phoneTouched, setPhoneTouched] = useState(false);
 
   const [occupantCounts, setOccupantCounts] = useState<Record<string, number>>(
     // A new form starts with "Myself" picked: most applicants will live there.
@@ -320,7 +341,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       sessionStorage.setItem(
         draftKey,
         JSON.stringify({
-          email, occupantCounts, occupantOtherText, dateDay, dateMonth, dateYear, reasonForMove,
+          email, phone, occupantCounts, occupantOtherText, dateDay, dateMonth, dateYear, reasonForMove,
           leaseHolders, hasAnimals, dogCount, catCount, otherAnimalCount, otherAnimalText, smokerAny, additional,
           savedAt: Date.now(),
         })
@@ -329,7 +350,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
       // Storage full or blocked (private mode): the form still works, just without a draft.
     }
   }, [
-    draftKey, email, occupantCounts, occupantOtherText, dateDay, dateMonth, dateYear, reasonForMove,
+    draftKey, email, phone, occupantCounts, occupantOtherText, dateDay, dateMonth, dateYear, reasonForMove,
     leaseHolders, hasAnimals, dogCount, catCount, otherAnimalCount, otherAnimalText, smokerAny, additional,
   ]);
 
@@ -429,7 +450,13 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   const validate = (): SectionErrors => {
     const errors: SectionErrors = {};
 
-    if (!isValidEmail(email)) errors.email = t("common.invalidEmail");
+    // Contact information: email and phone number. The message under each box says what's
+    // wrong with it; this one sums up the section (shown when it's the only one missed).
+    const emailOk = isValidEmail(email);
+    const phoneOk = isValidPhone(phone);
+    if (!emailOk && !phoneOk) errors.contact = t("booking.err.contact");
+    else if (!emailOk) errors.contact = email.trim() ? t("common.invalidEmail") : t("booking.err.emailRequired");
+    else if (!phoneOk) errors.contact = phone.trim() ? t("booking.err.phoneInvalid") : t("booking.err.phoneRequired");
 
     if (totalOccupants < 1) {
       errors.occupants = t("booking.err.occupants");
@@ -481,6 +508,9 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
   // Shown once the applicant has tried to send; each section clears as soon as it's fixed.
   const [showErrors, setShowErrors] = useState(previewMode === "errors");
   const errors: SectionErrors = showErrors ? validate() : {};
+  // A box's own message: once it's been left (or the form was sent) and it isn't right.
+  const emailInvalid = (emailTouched || showErrors) && !isValidEmail(email);
+  const phoneInvalid = (phoneTouched || showErrors) && !isValidPhone(phone);
   // A section with a problem: its question turns red and the problem is written under it.
   const questionStyle = (k: SectionKey) => ({
     color: errors[k] ? theme.palette.error.main : theme.palette.text.primary,
@@ -499,6 +529,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
     if (missing.length) {
       setShowErrors(true);
       setEmailTouched(true);
+      setPhoneTouched(true);
       showSnack("error", missing.length === 1
         ? found[missing[0]]!
         : t("booking.err.many", { count: missing.length }));
@@ -571,6 +602,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
         [L("listing")]: listingTitle,
         [L("location")]: locationLink || L("noMap"),
         [L("email")]: email,
+        [L("phone")]: formatPhone(phone),
         [L("moveIn")]: moveIn,
         [L("reason")]: reasonForMove.trim(),
         [L("totalOccupants")]: totalOccupants,
@@ -609,6 +641,7 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           listingId: id,
           listingTitle,
           email: email.trim(),
+          phone: formatPhone(phone),
           // Shown as the sender of the request email you receive (first tenant's name).
           applicantName: (
             leaseHolders.find((lh) => lh.role === "tenant" && lh.name.trim()) ||
@@ -816,10 +849,15 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
               </Box>
             </Paper>
 
-            {/* Map — explicit height so Mapbox renders; overlay opens Google Maps on click */}
+            {/* Map: overlay opens Google Maps on click. Phones: a fixed height under the details.
+                Side by side: it takes whatever height is left beside the photos, so both columns
+                end on the same line (it's drawn in an inner box that fills it, so it never makes
+                the column taller; at least 100 px, for narrow tablets in French). */}
             {features && (
-              <Box sx={{ borderRadius: 3, overflow: "hidden", position: "relative", height: { xs: 170, sm: 260 }, flexShrink: 0 }}>
-                <Map features={features} allowMarkerPopups={false} />
+              <Box sx={{ borderRadius: 3, overflow: "hidden", position: "relative", height: { xs: 170, sm: "auto" }, minHeight: { sm: 100 }, flex: { xs: "0 0 auto", sm: "1 1 0" } }}>
+                <Box sx={{ position: "absolute", inset: 0 }}>
+                  <Map features={features} allowMarkerPopups={false} />
+                </Box>
                 {googleMapsUrl && (
                   <Box
                     component="a"
@@ -863,23 +901,54 @@ const Booking = ({ setMode }: { setMode: (mode: PaletteMode) => void }) => {
           style={{ position: "absolute", left: "-10000px", width: 1, height: 1, opacity: 0 }}
         />
 
-        <FormRow id="booking-email">
-          <Typography style={questionStyle("email")}>
+        <FormRow id="booking-contact">
+          <Typography style={questionStyle("contact")}>
             1. <span style={{ textDecoration: "underline" }}>{t("booking.q1")}</span>{" "}
             <span style={{ fontWeight: 400, fontSize: "0.88rem" }}>
               {t("booking.q1Sub")}
             </span>
           </Typography>
-          <TextField
-            required
-            type="email"
-            placeholder={t("booking.emailPlaceholder")}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onBlur={() => setEmailTouched(true)}
-            error={emailInvalid}
-            helperText={emailInvalid ? t("common.invalidEmail") : undefined}
-          />
+          {/* Email and phone side by side; one under the other on phones (also sideways) and
+              narrow windows. Each box says under it what's wrong. */}
+          <Box
+            sx={{
+              display: "flex",
+              gap: ANSWER_GAP,
+              alignItems: "flex-start",
+              "@media (max-width: 899.95px), (max-height: 500px)": { flexDirection: "column", alignItems: "stretch" },
+              // The message under a box lines up with the box (no indent), like the other answers.
+              "& .MuiFormHelperText-root": { mx: 0 },
+            }}
+          >
+            <TextField
+              required
+              type="email"
+              name="email"
+              autoComplete="email"
+              placeholder={t("booking.emailPlaceholder")}
+              inputProps={{ "aria-label": t("booking.emailLabel") }}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onBlur={() => setEmailTouched(true)}
+              error={emailInvalid}
+              helperText={emailInvalid ? (email.trim() ? t("common.invalidEmail") : t("booking.err.emailRequired")) : undefined}
+              sx={{ flex: "3 1 0", minWidth: 0 }}
+            />
+            <TextField
+              required
+              type="tel"
+              name="phone"
+              autoComplete="tel"
+              placeholder="555-555-5555"
+              inputProps={{ inputMode: "tel", maxLength: 25, "aria-label": t("booking.phoneLabel") }}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              onBlur={() => { setPhoneTouched(true); setPhone(p => formatPhone(p)); }}
+              error={phoneInvalid}
+              helperText={phoneInvalid ? (phone.trim() ? t("booking.err.phoneInvalid") : t("booking.err.phoneRequired")) : undefined}
+              sx={{ flex: "2 1 0", minWidth: 0 }}
+            />
+          </Box>
         </FormRow>
 
         <FormRow id="booking-occupants">

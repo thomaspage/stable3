@@ -125,12 +125,13 @@ function makeContext(captured) {
  */
 function sampleVisit(listing, lang) {
   return {
-    id: 'preview', listingId: listing.sys.id, listingTitle: listing.title, email: 'applicant@example.com', name: 'Alex Martin',
+    id: 'preview', listingId: listing.sys.id, listingTitle: listing.title, email: 'applicant@example.com', phone: '819-555-0123', name: 'Alex Martin',
     moveIn: '2027-02-01', moveInText: 'Monday, February 1, 2027', language: lang === 'fr' ? 'fr' : 'en', test: false,
     visitorFields: lang === 'fr' ? {
       'Logement': listing.title,
       'Emplacement': 'https://maps.google.com/?q=45.50,-75.64',
       'Courriel': 'applicant@example.com',
+      'Téléphone': '819-555-0123',
       "Date d'emménagement souhaitée": 'lundi 1er février 2027',
       'Raison du déménagement': 'Plus proche du travail',
       "Nombre d'occupants": '2',
@@ -145,6 +146,7 @@ function sampleVisit(listing, lang) {
       'Listing': listing.title,
       'Location': 'https://maps.google.com/?q=45.50,-75.64',
       'Applicant Email': 'applicant@example.com',
+      'Applicant Phone': '819-555-0123',
       'Requested Move-In': 'Monday, February 1, 2027',
       'Reason for the Move': 'Closer to work',
       'Total Occupants': '2',

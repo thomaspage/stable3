@@ -83,7 +83,7 @@ var EMAIL_LOG = {
 var VISITS = {
   name: 'Visit Requests',
   headers: ['Received At', 'Listing', 'Listing ID', 'Applicant Email', 'Move-In', 'Details', 'Owner Email',
-    'Confirmation', 'Language', 'ID', 'Applicant Name'],
+    'Confirmation', 'Language', 'ID', 'Applicant Name', 'Applicant Phone'],
 };
 // Visit requests (all visitors together, and per applicant address).
 var VISIT_MAX_PER_HOUR_ = 30;
@@ -530,7 +530,8 @@ function handleShare_(body) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * body: { listingId, listingTitle, email, moveIn ("2027-02-01"), language, fields: {label: value}, website }
+ * body: { listingId, listingTitle, email, phone ("819-555-1234"), moveIn ("2027-02-01"), language,
+ *         fields: {label: value}, website }
  * Saved in the "Visit Requests" tab first (so it's never lost), then emailed to you (replies go
  * straight to the applicant) and a "we got your request" confirmation goes to the applicant.
  * An email that can't go out right away is retried by processOutbox. opts.test: self-test.
@@ -543,6 +544,9 @@ function handleVisit_(body, opts) {
   var listingId = String(body.listingId || '');
   if (email.length > 254 || !EMAIL_RE.test(email)) return { ok: false, error: 'invalid_email' };
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(listingId)) return { ok: false, error: 'invalid_listing' };
+  // The website requires it and checks it; a page opened before the phone question existed
+  // sends none, which is still accepted (it's also in the answers when there is one).
+  var phone = String(body.phone || '').replace(/[^\d+().\s-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 25);
   var fields = body.fields && typeof body.fields === 'object' ? body.fields : null;
   if (!fields) return { ok: false, error: 'missing_fields' };
   var cleanFields_ = function (f) {
@@ -570,6 +574,7 @@ function handleVisit_(body, opts) {
     listingId: listingId,
     listingTitle: String(body.listingTitle || clean['Listing'] || listingId).slice(0, 200),
     email: email,
+    phone: phone,
     name: String(body.applicantName || '').replace(/["\\<>\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60),
     moveIn: /^\d{4}-\d{2}-\d{2}$/.test(String(body.moveIn)) ? String(body.moveIn) : '',
     moveInText: clean['Requested Move-In'] || '',
@@ -597,6 +602,7 @@ function handleVisit_(body, opts) {
       'Language': visit.language,
       'ID': visit.id,
       'Applicant Name': safeCell_(visit.name),
+      'Applicant Phone': safeCell_(phone),
     }]);
     row = readTable_(VISITS).rows.filter(function (r) { return String(r['ID']) === visit.id; })[0];
   } finally {
@@ -657,6 +663,7 @@ function visitFromRow_(r) {
     listingId: String(r['Listing ID']),
     listingTitle: String(r['Listing']).replace(/^'/, '').replace(/^\[Test\] /, ''),
     email: String(r['Applicant Email']),
+    phone: String(r['Applicant Phone'] || '').replace(/^'/, ''),
     name: String(r['Applicant Name'] || '').replace(/^'/, ''),
     moveIn: '',
     moveInText: String(r['Move-In']).replace(/^'/, ''),
@@ -676,6 +683,9 @@ function visitDetailsText_(fields) {
  * each label stays lined up with its answer. skip: labels left out (the confirmation drops
  * the unit's details and repeated info).
  */
+// The phone number's label (the website's English and French): a tap-to-call link in the emails.
+var VISIT_PHONE_LABELS_ = ['Applicant Phone', 'Téléphone'];
+
 function visitTable_(fields, skip, lang) {
   skip = skip || [];
   var rows = Object.keys(fields).filter(function (k) { return skip.indexOf(k) < 0; }).map(function (k, i) {
@@ -683,6 +693,8 @@ function visitTable_(fields, skip, lang) {
     var v = String(fields[k]).replace(/^\n/, '').replace(/^ {2}/gm, '');
     var cell = /^https?:\/\/\S+$/.test(v)
       ? '<a href="' + esc_(v) + '" style="color:' + BRAND_COLOR_ + '">' + esc_(tx_(lang, 'openMap')) + '</a>'
+      : VISIT_PHONE_LABELS_.indexOf(k) >= 0 && /\d/.test(v)
+      ? '<a href="tel:' + esc_(v.replace(/[^\d+]/g, '')) + '" style="color:' + BRAND_COLOR_ + '">' + esc_(v) + '</a>'
       : esc_(v);
     var shade = i % 2 ? 'background:#f6f6f6;' : '';
     return '<tr><td style="' + shade + 'padding:12px 14px;color:#333;font-size:14px;font-weight:bold;line-height:1.5;' +
@@ -2522,17 +2534,17 @@ function handleSelfTest_(body) {
       // both emails come to you.
       var l = sampleListing_();
       return handleVisit_({
-        listingId: l.sys.id, listingTitle: l.title, email: me, applicantName: 'Test Person', moveIn: '2027-02-01',
+        listingId: l.sys.id, listingTitle: l.title, email: me, phone: '555-555-5555', applicantName: 'Test Person', moveIn: '2027-02-01',
         language: lang,
         visitorFields: lang === 'fr' ? {
-          'Logement': l.title, 'Courriel': me, 'Date d\'emménagement souhaitée': 'lundi 1er février 2027',
+          'Logement': l.title, 'Courriel': me, 'Téléphone': '555-555-5555', 'Date d\'emménagement souhaitée': 'lundi 1er février 2027',
           'Raison du déménagement': 'Test des demandes de visite du site', 'Nombre d\'occupants': '2',
           'Occupants': '\n  - Moi-même : 1\n  - Conjoint(e) : 1',
           'Signataires du bail': '\n  1. Locataire : Test Person\n     Emploi : Infirmière',
           'Animaux': 'Aucun', 'Fumeurs?': 'Non', 'Disponibilités et précisions': '(aucun)',
         } : null,
         fields: {
-          'Listing': l.title, 'Applicant Email': me, 'Requested Move-In': 'Monday, February 1, 2027',
+          'Listing': l.title, 'Applicant Email': me, 'Applicant Phone': '555-555-5555', 'Requested Move-In': 'Monday, February 1, 2027',
           'Reason for the Move': 'Test of the website\'s visit requests', 'Total Occupants': '2',
           'Occupants': '\n  - Myself: 1\n  - Spouse/Partner: 1',
           'Lease Holders': '\n  1. Tenant: Test Person\n     Occupation: Nurse',

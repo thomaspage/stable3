@@ -168,7 +168,8 @@ Without these, everything goes through this Gmail (100 a day).
   as `unsubscribed` in Subscribers never gets these. Run `sendTestShareEmail`
   to get a sample.
 - **Visit requests** (website Book a Visit): saved in the **Visit Requests** tab
-  first, then emailed to you (`VISITS_TO`, default REPORT_TO; replying answers
+  first (the applicant's phone number in its own **Applicant Phone** column,
+  added at the end of the tab the first time), then emailed to you (`VISITS_TO`, default REPORT_TO; replying answers
   the applicant directly) and a "We got your visit request" confirmation goes
   to the applicant. If an email can't go out (allowance used up) the row says
   `waiting` and it's retried every 10 minutes. Visit emails come before alerts
