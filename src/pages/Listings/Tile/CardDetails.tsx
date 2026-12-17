@@ -66,12 +66,13 @@ const CardDetails = ({
   // Rented: the full line (with the price), invisible, only to give the block its width.
   const ghostFacts = !price && ghostPrice ? [...baseFacts, priceFact(ghostPrice)] : null;
 
-  // Highlights: how many lines they take at the facts line's width. One line if they fit;
-  // two "full" lines (both stretched to the width) when there's at least 1.6 lines of text;
-  // otherwise two balanced, centred lines. Measured again when the card changes size.
+  // Highlights: how many lines they take at the facts line's width. One line if they fit,
+  // otherwise two balanced, centred lines (never stretched: justified text left big gaps
+  // between words, worst in French where the facts line is narrower). Measured again when
+  // the card changes size.
   const factsRef = useRef<HTMLDivElement>(null);
   const blockRef = useRef<HTMLDivElement>(null);
-  const [descLines, setDescLines] = useState<1 | 2 | "full">(1);
+  const [descLines, setDescLines] = useState<1 | 2>(1);
   useEffect(() => {
     const el = factsRef.current;
     const block = blockRef.current;
@@ -80,7 +81,7 @@ const CardDetails = ({
       const cs = getComputedStyle(el);
       const width = block.getBoundingClientRect().width;
       const text = measureText(description, `italic 500 ${cs.fontSize} ${cs.fontFamily}`);
-      setDescLines(text <= width ? 1 : text >= width * 1.6 ? "full" : 2);
+      setDescLines(text <= width ? 1 : 2);
     };
     update();
     const observer = new ResizeObserver(update);
@@ -171,7 +172,6 @@ const CardDetails = ({
                 lineHeight: 1.4,
                 textAlign: "center",
                 ...(descLines === 2 && { textWrap: "balance" }),
-                ...(descLines === "full" && { textWrap: "balance", textAlign: "justify", textAlignLast: "justify" }),
               }}
             >
               {description}
