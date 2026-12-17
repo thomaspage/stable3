@@ -35,13 +35,17 @@ export const DescriptionContainer = styled("div")({});
 export const AmenitiesContainer = styled("div")({
   flexBasis: "40%",
   flexGrow: 1,
-  minWidth: 400,
+  // Never wider than the screen: a fixed 400 px was wider than phones (375 px), so long
+  // lines like "4x Appliances Included (Fridge, Stove, Washer, Dryer)" ran off the edge.
+  minWidth: "min(400px, 100%)",
 });
 
-// Responsive list for amenities: two columns on desktop, one column on small screens
+// Responsive list for amenities: two columns on desktop, one column on small screens.
+// Each line wraps inside its own column and is never split between the two columns.
 export const AmenitiesList = styled("div")(({ theme }) => ({
   columnCount: 2,
   columnGap: 24,
+  "& > *": { breakInside: "avoid", overflowWrap: "anywhere" },
   [theme.breakpoints.down("sm")]: {
     columnCount: 1,
   },
