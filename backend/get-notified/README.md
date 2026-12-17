@@ -104,7 +104,9 @@ set, the Get Notified form opens a pre-filled email to STABL3 instead.
   **Subscribers**, and you get the welcome email.
 - **Full flow:** in Contentful, publish a unit as *rented*, then untick *rented*
   and publish again. A row for each subscriber appears in **Outbox**, and the
-  email goes out within 10 minutes.
+  email goes out 30 to 40 minutes later (alerts wait 30 minutes after publishing,
+  `ALERT_DELAY_MIN_` in Code.gs, so you can still fix the listing or let the French
+  land first).
 - **Email system tests:** http://localhost:3000/test → **5. Email system tests**.
   One button per situation (normal, Resend full, Gmail full, both full, Resend
   refusing, welcome, share, full delivery check, health report). Test emails

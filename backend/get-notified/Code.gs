@@ -7,8 +7,9 @@
  *      When a listing is published as NOT rented, and it is new or was rented
  *      before, every active subscriber is queued in the "Outbox" tab.
  *   3. processOutbox() runs every 10 minutes (time trigger), sends the queued
- *      emails within the day's sending allowance. Anything over it is simply
- *      sent on a later run.
+ *      emails once they have waited ALERT_DELAY_MIN_ (30 minutes, so a just-published
+ *      listing can still be fixed, translated or marked rented first), within the day's
+ *      sending allowance. Anything over it is simply sent on a later run.
  *   4. Every email has an unsubscribe link → GET ?action=unsubscribe&token=…
  *   5. Share by email (website Share → Email) → POST {action:"share", ...} → "Shares" tab
  *      Sends the friend a one-time "<name> shared a unit with you" email.
@@ -886,6 +887,10 @@ function queueAnnouncement_(listingId, title) {
 // Sending (time-triggered every 10 minutes by setup())
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Minutes an alert waits after the listing is published before it can go out (Étienne,
+// 17 Dec 2026). With the 10-minute trigger, alerts leave 30 to 40 minutes after publishing.
+var ALERT_DELAY_MIN_ = 30;
+
 function processOutbox() {
   // French for listings published since the last run (before the alerts, so French subscribers
   // get the French description). Outside the lock: a translation takes a while, and webhooks
@@ -898,8 +903,13 @@ function processOutbox() {
     // Visit request emails that couldn't go out yet come first.
     try { retryVisits_(); } catch (err) { console.error('Visit retry failed: ' + err); }
 
+    // Alerts wait ALERT_DELAY_MIN_ after the listing was published, so a last fix, the French
+    // or "rented" can still land first (the listing is read again from Contentful when sending).
     var outbox = readTable_(OUTBOX);
-    var pending = outbox.rows.filter(function (r) { return !r['Result']; });
+    var ready = Date.now() - ALERT_DELAY_MIN_ * 60000;
+    var pending = outbox.rows.filter(function (r) {
+      return !r['Result'] && !(new Date(r['Queued At']).getTime() > ready);
+    });
     if (!pending.length) return;
 
     var subsByEmail = {};
